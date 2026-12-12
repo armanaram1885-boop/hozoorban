@@ -1,0 +1,112 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build web assets
+        run: npm run build
+
+      - name: Add Android platform
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+
+      - name: Configure Android launcher icons and metadata
+        run: |
+          if ! command -v convert >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y imagemagick
+          fi
+
+          RES_DIR="android/app/src/main/res"
+          ICON_SRC="public/pwa-512x512.png"
+
+          cat > "$RES_DIR/values/ic_launcher_background.xml" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#FFFFFF</color>
+          </resources>
+          EOF
+
+          declare -A LAUNCHER_SIZES=(
+            ["mdpi"]=48
+            ["hdpi"]=72
+            ["xhdpi"]=96
+            ["xxhdpi"]=144
+            ["xxxhdpi"]=192
+          )
+
+          declare -A FOREGROUND_SIZES=(
+            ["mdpi"]=108
+            ["hdpi"]=162
+            ["xhdpi"]=216
+            ["xxhdpi"]=324
+            ["xxxhdpi"]=432
+          )
+
+          for density in "${!LAUNCHER_SIZES[@]}"; do
+            sz="${LAUNCHER_SIZES[$density]}"
+            fg="${FOREGROUND_SIZES[$density]}"
+            inner=$((fg * 66 / 100))
+
+            convert "$ICON_SRC" -resize "${sz}x${sz}" "$RES_DIR/mipmap-${density}/ic_launcher.png"
+            convert "$ICON_SRC" -resize "${sz}x${sz}" "$RES_DIR/mipmap-${density}/ic_launcher_round.png"
+            convert "$ICON_SRC" -resize "${inner}x${inner}" -gravity center -background none -extent "${fg}x${fg}" "$RES_DIR/mipmap-${density}/ic_launcher_foreground.png"
+          done
+
+          convert "$ICON_SRC" -resize 320x320 -gravity center -background "#F5F6F8" -extent 1080x1920 "$RES_DIR/drawable/splash.png"
+          for dir in "$RES_DIR"/drawable-*; do
+            if [ -f "$dir/splash.png" ]; then
+              cp "$RES_DIR/drawable/splash.png" "$dir/splash.png"
+            fi
+          done
+
+          sed -i 's/versionCode 1/versionCode 131/' android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "1.3.1"/' android/app/build.gradle
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Prepare APK artifact
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk hozorban-v1.3.1.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hozorban-apk
+          path: hozorban-v1.3.1.apk
+          retention-days: 90

@@ -1,0 +1,669 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowUpDown,
+  Calendar,
+  Check,
+  CheckCircle2,
+  Clock,
+  MessageSquare,
+  Pencil,
+  Plus,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  AbsenceType,
+  AttendanceRecord,
+  AttendanceStatus,
+  ClassSession,
+  Course,
+  Student,
+} from '../types';
+import {
+  jalaliToMillis,
+  persianDate,
+  persianDayMonth,
+  persianFullDate,
+  toPersianDigits,
+} from '../utils/persian';
+import { CircularProgress, EmptyState, ModalDialog } from './CommonUI';
+import { DateField, JalaliDatePickerDialog } from './JalaliDatePicker';
+
+interface CourseAttendanceScreenProps {
+  course: Course;
+  students: Student[];
+  sessions: ClassSession[];
+  activeSession: ClassSession | null;
+  initialRecords: AttendanceRecord[];
+  dirty: boolean;
+  onSelectSession: (sessionId: number) => void;
+  onNewSessionClick: () => void;
+  onAddStudentClick: () => void;
+  onImportExcelClick: () => void;
+  onUpdateSession: (session: ClassSession) => void;
+  onDeleteSession: (sessionId: number) => void;
+  onChanged: () => void;
+  onSaveAttendance: (
+    session: ClassSession,
+    records: Array<{
+      studentId: number;
+      status: AttendanceStatus;
+      absenceType: AbsenceType;
+      note: string;
+    }>,
+  ) => void;
+  bulkActionSignal: { type: 'PRESENT' | 'ABSENT'; seq: number } | null;
+}
+
+export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
+  course,
+  students,
+  sessions,
+  activeSession,
+  initialRecords,
+  dirty,
+  onSelectSession,
+  onNewSessionClick,
+  onAddStudentClick,
+  onImportExcelClick,
+  onUpdateSession,
+  onDeleteSession,
+  onChanged,
+  onSaveAttendance,
+  bulkActionSignal,
+}) => {
+  const [statuses, setStatuses] = useState<Record<number, AttendanceStatus>>({});
+  const [notes, setNotes] = useState<Record<number, string>>({});
+  const [absenceTypes, setAbsenceTypes] = useState<Record<number, AbsenceType>>({});
+  const [expandedNotes, setExpandedNotes] = useState<Record<number, boolean>>({});
+  const [sortAsc, setSortAsc] = useState<boolean>(true);
+
+  const [editTarget, setEditTarget] = useState<ClassSession | null>(null);
+  const [editDate, setEditDate] = useState('');
+  const [editNote, setEditNote] = useState('');
+  const [showEditPicker, setShowEditPicker] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ClassSession | null>(null);
+
+  useEffect(() => {
+    if (!activeSession) {
+      setStatuses({});
+      setNotes({});
+      setAbsenceTypes({});
+      setExpandedNotes({});
+      return;
+    }
+    if (activeSession.id !== 0) {
+      const sMap: Record<number, AttendanceStatus> = {};
+      const nMap: Record<number, string> = {};
+      const aMap: Record<number, AbsenceType> = {};
+      for (const rec of initialRecords) {
+        sMap[rec.studentId] = rec.status;
+        nMap[rec.studentId] = rec.note;
+        aMap[rec.studentId] = rec.absenceType;
+      }
+      setStatuses(sMap);
+      setNotes(nMap);
+      setAbsenceTypes(aMap);
+      setExpandedNotes({});
+    } else {
+      setStatuses({});
+      setNotes({});
+      setAbsenceTypes({});
+      setExpandedNotes({});
+    }
+  }, [activeSession?.id, initialRecords]);
+
+  useEffect(() => {
+    if (!bulkActionSignal || !activeSession || students.length === 0) return;
+    const next: Record<number, AttendanceStatus> = {};
+    students.forEach((s) => {
+      next[s.id] = bulkActionSignal.type;
+    });
+    setStatuses(next);
+    onChanged();
+  }, [bulkActionSignal?.seq]);
+
+  const sortedStudents = useMemo(() => {
+    const arr = [...students];
+    arr.sort((a, b) =>
+      sortAsc
+        ? a.fullName.localeCompare(b.fullName, 'fa')
+        : b.fullName.localeCompare(a.fullName, 'fa'),
+    );
+    return arr;
+  }, [students, sortAsc]);
+
+  const present = students.filter((s) => (statuses[s.id] ?? 'PRESENT') === 'PRESENT').length;
+  const absent = students.filter((s) => statuses[s.id] === 'ABSENT').length;
+  const late = students.filter((s) => statuses[s.id] === 'LATE').length;
+  const attendancePercent =
+    students.length === 0 ? 0 : Math.floor(((present + late) * 100) / students.length);
+
+  const handleSave = () => {
+    if (!activeSession) return;
+    const records = students.map((student) => {
+      const studentStatus: AttendanceStatus = statuses[student.id] ?? 'PRESENT';
+      return {
+        studentId: student.id,
+        status: studentStatus,
+        absenceType: (studentStatus === 'ABSENT'
+          ? (absenceTypes[student.id] ?? 'UNEXCUSED')
+          : 'NONE') as AbsenceType,
+        note: notes[student.id] ?? '',
+      };
+    });
+    onSaveAttendance(activeSession, records);
+  };
+
+  return (
+    <div className="flex flex-col flex-1 px-4 pt-2 pb-28 gap-3.5">
+      {/* Top Horizontal Sessions Strip: + جلسه جدید alongside previous sessions */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+        <button
+          type="button"
+          onClick={onNewSessionClick}
+          className={`h-[64px] px-4 rounded-[16px] shrink-0 font-semibold text-[15px] flex items-center gap-1.5 transition cursor-pointer ${
+            course.isActive
+              ? 'bg-[#DCE4FF] hover:bg-[#cdd8ff] text-[#1D2B4F]'
+              : 'bg-gray-200 text-gray-500'
+          }`}
+        >
+          <Plus className="w-4 h-4" />
+          <span>جلسه جدید</span>
+        </button>
+
+        {activeSession && activeSession.id === 0 && (
+          <button
+            type="button"
+            onClick={() => onSelectSession(0)}
+            className="min-w-[68px] h-[64px] px-3 rounded-[16px] bg-white border-2 border-[#2D3D63] flex flex-col items-center justify-center shrink-0 cursor-pointer"
+          >
+            <span className="text-[16px] font-bold text-[#1D2228]">
+              {persianDayMonth(activeSession.dateMillis).day}
+            </span>
+            <span className="text-[12px] text-[#2D3D63] font-medium">
+              {persianDayMonth(activeSession.dateMillis).month}
+            </span>
+          </button>
+        )}
+
+        {sessions.map((session) => {
+          const isSelected = activeSession?.id === session.id;
+          const dm = persianDayMonth(session.dateMillis);
+          return (
+            <button
+              key={session.id}
+              type="button"
+              onClick={() => onSelectSession(session.id)}
+              className={`min-w-[68px] h-[64px] px-3 rounded-[16px] bg-white flex flex-col items-center justify-center shrink-0 transition cursor-pointer ${
+                isSelected
+                  ? 'border-2 border-[#2D3D63] shadow-xs'
+                  : 'border border-gray-200 hover:border-gray-300'
+              }`}
+            >
+              <span className="text-[16px] font-bold text-[#1D2228]">{dm.day}</span>
+              <span className="text-[12px] text-gray-500">{dm.month}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {!course.isActive && (
+        <div className="rounded-[16px] bg-[#FCE4EC] border border-[#E5738A]/50 px-3.5 py-2.5 text-[13px] text-[#C23B58]">
+          این درس غیرفعال است؛ برای ثبت جلسه‌ی جدید آن را از ویرایش درس فعال کنید.
+        </div>
+      )}
+
+      {/* Session Summary Card */}
+      {activeSession ? (
+        <div className="rounded-[24px] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col gap-3.5">
+          {/* Card Header */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Calendar className="w-4 h-4 text-gray-500 shrink-0" />
+              <span className="text-[14px] font-semibold text-[#1D2228] truncate">
+                {persianFullDate(activeSession.dateMillis)}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {activeSession.id !== 0 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="ویرایش جلسه"
+                    onClick={() => {
+                      setEditTarget(activeSession);
+                      setEditDate(persianDate(activeSession.dateMillis));
+                      setEditNote(activeSession.note);
+                    }}
+                    className="p-1.5 rounded-full hover:bg-gray-100 text-gray-500 cursor-pointer"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="حذف جلسه"
+                    onClick={() => setDeleteTarget(activeSession)}
+                    className="p-1.5 rounded-full hover:bg-[#FCE4EC] text-[#C23B58] cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#DCF3E7] text-[#1E7E52] text-[13px] font-semibold">
+                <span className="w-2 h-2 rounded-full bg-[#2FA06A]" />
+                <span>جلسه {toPersianDigits(activeSession.sessionNumber)}</span>
+              </span>
+            </div>
+          </div>
+
+          {activeSession.note.trim() && (
+            <p className="text-[12.5px] text-gray-500 bg-[#F5F6F8] rounded-xl px-3 py-1.5">
+              {activeSession.note}
+            </p>
+          )}
+
+          {/* Middle Row: Stats & Donut Ring */}
+          <div className="flex items-center justify-between gap-4 py-1">
+            <div className="flex flex-col gap-1">
+              <span className="text-[13px] text-gray-500">مجموع نرخ حضور این جلسه</span>
+              <span className="text-[24px] font-bold text-[#1E7E52]">
+                {students.length === 0
+                  ? 'بدون دانشجو'
+                  : `${toPersianDigits(attendancePercent)}٪ حاضر`}
+              </span>
+              <span className="text-[13px] text-gray-500">
+                {students.length === 0
+                  ? 'ابتدا دانشجو اضافه کنید'
+                  : `${toPersianDigits(present + late)} دانشجو از ${toPersianDigits(students.length)} نفر`}
+              </span>
+            </div>
+            <CircularProgress
+              percent={attendancePercent}
+              size={84}
+              strokeWidth={10}
+              color="#2FA06A"
+              trackColor="#E5E7EB"
+              hideLabel
+            />
+          </div>
+
+          {/* 3 Clean Summary Tiles (no awkward zero) */}
+          <div className="grid grid-cols-3 gap-2.5">
+            <div
+              className={`rounded-[16px] border py-2.5 px-2 flex flex-col items-center justify-center gap-1 min-h-[68px] transition-colors ${
+                present > 0
+                  ? 'bg-[#EDF8F2] border-[#B6E2CA] text-[#1E7E52]'
+                  : 'bg-[#F6F7F9] border-gray-200/80 text-gray-400'
+              }`}
+            >
+              <div className="flex items-center gap-1 text-[11.5px] font-semibold">
+                <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.6} />
+                <span>حاضرین</span>
+              </div>
+              {present > 0 ? (
+                <div className="flex items-baseline gap-1">
+                  <span className="text-[19px] font-extrabold leading-none">
+                    {toPersianDigits(present)}
+                  </span>
+                  <span className="text-[11.5px] font-medium opacity-80">نفر</span>
+                </div>
+              ) : (
+                <span className="text-[13.5px] font-semibold">ندارد</span>
+              )}
+            </div>
+
+            <div
+              className={`rounded-[16px] border py-2.5 px-2 flex flex-col items-center justify-center gap-1 min-h-[68px] transition-colors ${
+                absent > 0
+                  ? 'bg-[#FDF1F4] border-[#F2C2CE] text-[#C23B58]'
+                  : 'bg-[#F6F7F9] border-gray-200/80 text-gray-400'
+              }`}
+            >
+              <div className="flex items-center gap-1 text-[11.5px] font-semibold">
+                <X className="w-3.5 h-3.5 shrink-0" strokeWidth={2.6} />
+                <span>غایبین</span>
+              </div>
+              {absent > 0 ? (
+                <div className="flex items-baseline gap-1">
+                  <span className="text-[19px] font-extrabold leading-none">
+                    {toPersianDigits(absent)}
+                  </span>
+                  <span className="text-[11.5px] font-medium opacity-80">نفر</span>
+                </div>
+              ) : (
+                <span className="text-[13.5px] font-semibold">ندارد</span>
+              )}
+            </div>
+
+            <div
+              className={`rounded-[16px] border py-2.5 px-2 flex flex-col items-center justify-center gap-1 min-h-[68px] transition-colors ${
+                late > 0
+                  ? 'bg-[#FEF7EC] border-[#F0D3A5] text-[#B8741E]'
+                  : 'bg-[#F6F7F9] border-gray-200/80 text-gray-400'
+              }`}
+            >
+              <div className="flex items-center gap-1 text-[11.5px] font-semibold">
+                <Clock className="w-3.5 h-3.5 shrink-0" strokeWidth={2.4} />
+                <span>تأخیر</span>
+              </div>
+              {late > 0 ? (
+                <div className="flex items-baseline gap-1">
+                  <span className="text-[19px] font-extrabold leading-none">
+                    {toPersianDigits(late)}
+                  </span>
+                  <span className="text-[11.5px] font-medium opacity-80">نفر</span>
+                </div>
+              ) : (
+                <span className="text-[13.5px] font-semibold">ندارد</span>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-[24px] bg-white p-5 shadow-[0_2px_10px_rgba(15,23,42,0.04)] text-center flex flex-col items-center gap-2">
+          <p className="font-bold text-[15px] text-[#1D2228]">هنوز جلسه‌ای ثبت نشده است</p>
+          <p className="text-[13px] text-gray-500">
+            برای شروع حضور و غیاب، دکمه‌ی «+ جلسه جدید» در بالا را بزنید.
+          </p>
+        </div>
+      )}
+
+      {/* Student List Header */}
+      <div className="flex items-center justify-between gap-2 pt-1">
+        <h3 className="font-bold text-[16px] text-[#1D2228]">لیست دانشجویان:</h3>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onImportExcelClick}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-gray-200 text-[#1E7E52] text-[12px] font-medium hover:bg-[#F8FBF9] cursor-pointer transition"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>ورود Excel</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSortAsc((s) => !s)}
+            className="inline-flex items-center gap-1 text-[12.5px] text-gray-600 hover:text-[#1D2228] cursor-pointer"
+          >
+            <ArrowUpDown className="w-3.5 h-3.5" />
+            <span>نام ({sortAsc ? 'صعودی' : 'نزولی'})</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Students List */}
+      {students.length === 0 ? (
+        <div className="rounded-[22px] bg-white p-6">
+          <EmptyState
+            title="هنوز دانشجویی در این درس ثبت نشده است"
+            subtitle="با دکمه‌ی «+ دانشجو جدید» یا «ورود Excel» دانشجو اضافه کنید."
+          />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          {sortedStudents.map((student) => {
+            const status: AttendanceStatus = statuses[student.id] ?? 'PRESENT';
+            const absenceType: AbsenceType = absenceTypes[student.id] ?? 'UNEXCUSED';
+            const noteVal = notes[student.id] ?? '';
+            const showNoteInput = Boolean(expandedNotes[student.id] || noteVal.trim().length > 0);
+
+            const statusBadge =
+              status === 'PRESENT'
+                ? { label: 'حاضر', bg: '#DFF3EA', color: '#1E7E52' }
+                : status === 'ABSENT'
+                  ? { label: 'غایب', bg: '#FCE4EC', color: '#C23B58' }
+                  : { label: 'تأخیر', bg: '#FDF0DD', color: '#B8741E' };
+
+            return (
+              <div
+                key={student.id}
+                className="rounded-[22px] bg-white p-3.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] flex flex-col gap-3"
+              >
+                <div className="flex items-center gap-3">
+                  <div
+                    className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold text-[17px] shrink-0"
+                    style={{
+                      background: 'linear-gradient(135deg, #276E5A 0%, #83445B 100%)',
+                    }}
+                  >
+                    {student.fullName.charAt(0) || '؟'}
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <p className="font-bold text-[17px] text-[#1D2228] truncate">
+                      {student.fullName}
+                    </p>
+                    <p className="text-[13px] text-gray-500">
+                      {toPersianDigits(student.studentNumber)}
+                    </p>
+                  </div>
+
+                  {activeSession && (
+                    <span
+                      className="px-3.5 py-1.5 rounded-[12px] text-[13px] font-semibold border shrink-0"
+                      style={{
+                        backgroundColor: statusBadge.bg,
+                        color: statusBadge.color,
+                        borderColor: `${statusBadge.color}33`,
+                      }}
+                    >
+                      {statusBadge.label}
+                    </span>
+                  )}
+                </div>
+
+                {activeSession && (
+                  <>
+                    <div className="flex items-center gap-1.5">
+                      {(
+                        [
+                          ['PRESENT', 'حاضر'],
+                          ['ABSENT', 'غایب'],
+                          ['LATE', 'تأخیر'],
+                        ] as const
+                      ).map(([key, label]) => {
+                        const selected = status === key;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => {
+                              setStatuses((prev) => ({ ...prev, [student.id]: key }));
+                              onChanged();
+                            }}
+                            className={`flex-1 h-[36px] rounded-[11px] text-[12.5px] font-medium border transition cursor-pointer ${
+                              selected
+                                ? 'bg-[#DCE4FF] border-[#7E96E8] text-[#1D2B4F] font-semibold'
+                                : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedNotes((prev) => ({
+                            ...prev,
+                            [student.id]: !prev[student.id],
+                          }))
+                        }
+                        className={`h-[36px] px-3 rounded-[11px] text-[12.5px] font-medium border flex items-center gap-1 transition cursor-pointer ${
+                          showNoteInput
+                            ? 'bg-gray-100 border-gray-300 text-[#1D2228]'
+                            : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                        }`}
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>توضیحات</span>
+                      </button>
+                    </div>
+
+                    {status === 'ABSENT' && (
+                      <div className="flex items-center justify-between bg-[#FCE4EC]/50 rounded-xl px-3 py-1.5">
+                        <span className="text-[12.5px] text-gray-600">نوع غیبت:</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAbsenceTypes((prev) => ({
+                              ...prev,
+                              [student.id]: absenceType === 'EXCUSED' ? 'UNEXCUSED' : 'EXCUSED',
+                            }));
+                            onChanged();
+                          }}
+                          className="text-[13px] font-semibold text-[#C23B58] hover:underline cursor-pointer"
+                        >
+                          {absenceType === 'EXCUSED' ? 'موجه (تغییر به غیرموجه)' : 'غیرموجه (تغییر به موجه)'}
+                        </button>
+                      </div>
+                    )}
+
+                    {showNoteInput && (
+                      <input
+                        type="text"
+                        value={noteVal}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setNotes((prev) => ({ ...prev, [student.id]: val }));
+                          onChanged();
+                        }}
+                        placeholder="توضیحات اختیاری..."
+                        className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-[#F9FAFB] text-[13px] focus:outline-none focus:border-[#2FA06A]"
+                      />
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Floating Bottom Action Bar: + دانشجو جدید & ثبت نهایی */}
+      <div className="fixed bottom-[82px] z-20 pointer-events-none w-full max-w-[540px] left-1/2 -translate-x-1/2 px-4 flex items-center justify-between gap-2">
+        {activeSession && students.length > 0 && (dirty || activeSession.id === 0) ? (
+          <button
+            type="button"
+            onClick={handleSave}
+            className="pointer-events-auto h-[50px] px-5 rounded-[18px] bg-[#1E7E52] hover:bg-[#196b45] text-white font-semibold text-[14.5px] flex items-center gap-2 shadow-[0_4px_14px_rgba(30,126,82,0.28)] transition cursor-pointer"
+          >
+            <CheckCircle2 className="w-5 h-5" />
+            <span>ثبت نهایی</span>
+          </button>
+        ) : (
+          <div />
+        )}
+
+        <button
+          type="button"
+          onClick={onAddStudentClick}
+          className="pointer-events-auto h-[50px] px-5 rounded-[18px] bg-[#DCE4FF] hover:bg-[#cdd8ff] text-[#1D2B4F] font-semibold text-[14.5px] flex items-center gap-2 shadow-[0_4px_14px_rgba(30,45,90,0.16)] transition cursor-pointer"
+        >
+          <Plus className="w-5 h-5" />
+          <span>دانشجو جدید</span>
+        </button>
+      </div>
+
+      {/* Edit Session Dialog */}
+      <ModalDialog
+        open={editTarget !== null}
+        onClose={() => {
+          setEditTarget(null);
+          setShowEditPicker(false);
+        }}
+        title={editTarget ? `ویرایش جلسه ${toPersianDigits(editTarget.sessionNumber)}` : ''}
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setEditTarget(null);
+                setShowEditPicker(false);
+              }}
+              className="px-4 py-2 rounded-xl text-[14px] font-medium text-[#176B45] hover:bg-black/5 cursor-pointer"
+            >
+              انصراف
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!editTarget) return;
+                const millis = jalaliToMillis(editDate);
+                if (millis !== null) {
+                  onUpdateSession({ ...editTarget, dateMillis: millis, note: editNote.trim() });
+                  setEditTarget(null);
+                  setShowEditPicker(false);
+                }
+              }}
+              className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#238653] hover:bg-[#238653]/10 cursor-pointer"
+            >
+              ذخیره
+            </button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <DateField label="تاریخ جلسه" value={editDate} onClick={() => setShowEditPicker(true)} />
+          <label className="flex flex-col gap-1">
+            <span className="text-[12px] text-gray-600">توضیحات</span>
+            <input
+              type="text"
+              value={editNote}
+              onChange={(e) => setEditNote(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#238653]"
+              placeholder="توضیحات"
+            />
+          </label>
+        </div>
+      </ModalDialog>
+
+      <JalaliDatePickerDialog
+        open={editTarget !== null && showEditPicker}
+        initial={editDate}
+        onDismiss={() => setShowEditPicker(false)}
+        onConfirm={(d) => {
+          setEditDate(d);
+          setShowEditPicker(false);
+        }}
+      />
+
+      {/* Delete Session Dialog */}
+      <ModalDialog
+        open={deleteTarget !== null}
+        onClose={() => setDeleteTarget(null)}
+        title="حذف جلسه"
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setDeleteTarget(null)}
+              className="px-4 py-2 rounded-xl text-[14px] font-medium text-[#176B45] hover:bg-black/5 cursor-pointer"
+            >
+              انصراف
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (deleteTarget) onDeleteSession(deleteTarget.id);
+                setDeleteTarget(null);
+              }}
+              className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#C64D4D] hover:bg-[#C64D4D]/10 cursor-pointer"
+            >
+              حذف
+            </button>
+          </>
+        }
+      >
+        <p className="text-gray-700 leading-relaxed">
+          جلسه {deleteTarget ? toPersianDigits(deleteTarget.sessionNumber) : ''} و تمام رکوردهای
+          حضور و غیاب آن حذف شود؟
+        </p>
+      </ModalDialog>
+    </div>
+  );
+};
