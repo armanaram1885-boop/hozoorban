@@ -41,6 +41,8 @@ interface CourseAttendanceScreenProps {
   onNewSessionClick: () => void;
   onAddStudentClick: () => void;
   onImportExcelClick: () => void;
+  onEditStudent: (student: Student) => void;
+  onRemoveStudent: (student: Student) => void;
   onUpdateSession: (session: ClassSession) => void;
   onDeleteSession: (sessionId: number) => void;
   onChanged: () => void;
@@ -67,6 +69,8 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
   onNewSessionClick,
   onAddStudentClick,
   onImportExcelClick,
+  onEditStudent,
+  onRemoveStudent,
   onUpdateSession,
   onDeleteSession,
   onChanged,
@@ -84,6 +88,27 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
   const [editNote, setEditNote] = useState('');
   const [showEditPicker, setShowEditPicker] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ClassSession | null>(null);
+  const [removeStudentTarget, setRemoveStudentTarget] = useState<Student | null>(null);
+
+  useEffect(() => {
+    const onCloseModal = (e: Event) => {
+      if (showEditPicker) {
+        e.preventDefault();
+        setShowEditPicker(false);
+      } else if (editTarget) {
+        e.preventDefault();
+        setEditTarget(null);
+      } else if (deleteTarget) {
+        e.preventDefault();
+        setDeleteTarget(null);
+      } else if (removeStudentTarget) {
+        e.preventDefault();
+        setRemoveStudentTarget(null);
+      }
+    };
+    window.addEventListener('hozorban-close-modal', onCloseModal);
+    return () => window.removeEventListener('hozorban-close-modal', onCloseModal);
+  }, [showEditPicker, editTarget, deleteTarget, removeStudentTarget]);
 
   useEffect(() => {
     if (!activeSession) {
@@ -381,7 +406,7 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-gray-200 text-[#1E7E52] text-[12px] font-medium hover:bg-[#F8FBF9] cursor-pointer transition"
           >
             <Upload className="w-3.5 h-3.5" />
-            <span>ورود Excel</span>
+            <span>ورود Excel / RTF</span>
           </button>
           <button
             type="button"
@@ -399,16 +424,17 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
         <div className="rounded-[22px] bg-white p-6">
           <EmptyState
             title="هنوز دانشجویی در این درس ثبت نشده است"
-            subtitle="با دکمه‌ی «+ دانشجو جدید» یا «ورود Excel» دانشجو اضافه کنید."
+            subtitle="با دکمه‌ی «+ دانشجو جدید» یا «ورود Excel / RTF» دانشجو اضافه کنید."
           />
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">
-          {sortedStudents.map((student) => {
+          {sortedStudents.map((student, idx) => {
             const status: AttendanceStatus = statuses[student.id] ?? 'PRESENT';
             const absenceType: AbsenceType = absenceTypes[student.id] ?? 'UNEXCUSED';
             const noteVal = notes[student.id] ?? '';
             const showNoteInput = Boolean(expandedNotes[student.id] || noteVal.trim().length > 0);
+            const isAltRow = idx % 2 === 1;
 
             const statusBadge =
               status === 'PRESENT'
@@ -420,7 +446,11 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
             return (
               <div
                 key={student.id}
-                className="rounded-[22px] bg-white p-3.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] flex flex-col gap-3"
+                className={`rounded-[22px] p-3.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] flex flex-col gap-3 border transition-colors ${
+                  isAltRow
+                    ? 'bg-[#EAEEF4] border-[#D7DFE9]'
+                    : 'bg-white border-gray-100'
+                }`}
               >
                 <div className="flex items-center gap-3">
                   <div
@@ -441,18 +471,36 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                     </p>
                   </div>
 
-                  {activeSession && (
-                    <span
-                      className="px-3.5 py-1.5 rounded-[12px] text-[13px] font-semibold border shrink-0"
-                      style={{
-                        backgroundColor: statusBadge.bg,
-                        color: statusBadge.color,
-                        borderColor: `${statusBadge.color}33`,
-                      }}
+                  <div className="flex items-center gap-1 shrink-0">
+                    {activeSession && (
+                      <span
+                        className="px-3 py-1.5 rounded-[12px] text-[13px] font-semibold border shrink-0"
+                        style={{
+                          backgroundColor: statusBadge.bg,
+                          color: statusBadge.color,
+                          borderColor: `${statusBadge.color}33`,
+                        }}
+                      >
+                        {statusBadge.label}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      aria-label="ویرایش دانشجو"
+                      onClick={() => onEditStudent(student)}
+                      className="p-1.5 rounded-full hover:bg-black/5 text-gray-500 hover:text-[#1D2228] cursor-pointer transition"
                     >
-                      {statusBadge.label}
-                    </span>
-                  )}
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="حذف دانشجو از کلاس"
+                      onClick={() => setRemoveStudentTarget(student)}
+                      className="p-1.5 rounded-full hover:bg-[#FCE4EC] text-gray-400 hover:text-[#C23B58] cursor-pointer transition"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
 
                 {activeSession && (
@@ -662,6 +710,39 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
         <p className="text-gray-700 leading-relaxed">
           جلسه {deleteTarget ? toPersianDigits(deleteTarget.sessionNumber) : ''} و تمام رکوردهای
           حضور و غیاب آن حذف شود؟
+        </p>
+      </ModalDialog>
+
+      {/* Delete Student from Course Dialog */}
+      <ModalDialog
+        open={removeStudentTarget !== null}
+        onClose={() => setRemoveStudentTarget(null)}
+        title="حذف دانشجو از کلاس"
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setRemoveStudentTarget(null)}
+              className="px-4 py-2 rounded-xl text-[14px] font-medium text-gray-600 hover:bg-black/5 cursor-pointer"
+            >
+              انصراف
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (removeStudentTarget) onRemoveStudent(removeStudentTarget);
+                setRemoveStudentTarget(null);
+              }}
+              className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#C23B58] hover:bg-[#FCE4EC] cursor-pointer"
+            >
+              حذف
+            </button>
+          </>
+        }
+      >
+        <p className="text-gray-700 leading-relaxed">
+          «{removeStudentTarget?.fullName}» از این کلاس و حضور و غیاب‌های ثبت‌شده‌اش در همین کلاس
+          حذف شود؟
         </p>
       </ModalDialog>
     </div>

@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
 import {
   ArrowLeft,
   BarChart2,
@@ -27,10 +29,11 @@ import {
   saveSessionAndAttendance,
   updateCourseInState,
   updateSessionInState,
+  updateStudentInState,
 } from './data/store';
-import { ClassSession, HozorbanDatabaseState } from './types';
+import { ClassSession, HozorbanDatabaseState, Student } from './types';
 import { downloadBackupFile, parseBackupFileText } from './utils/backup';
-import { parseStudentRows, readStudentRowsFromXlsx } from './utils/excelImport';
+import { parseStudentRows, readStudentRowsFromFile } from './utils/excelImport';
 import {
   jalaliToMillis,
   normalizeDigits,
@@ -78,6 +81,7 @@ export function App() {
   }, [db.sessions]);
 
   const [page, setPage] = useState<Page>('home');
+  const [navOrigin, setNavOrigin] = useState<'home' | 'course'>('home');
   const [selectedCourseId, setSelectedCourseId] = useState<number>(0);
   // null = no session selected; 0 = unsaved draft session; >0 = saved session id
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
@@ -118,11 +122,18 @@ export function App() {
   const [studentTargetCourseId, setStudentTargetCourseId] = useState<number>(0);
   const [showExcelCoursePick, setShowExcelCoursePick] = useState(false);
 
+  const [editStudentTarget, setEditStudentTarget] = useState<Student | null>(null);
+  const [editStudentNumber, setEditStudentNumber] = useState('');
+  const [editStudentFullName, setEditStudentFullName] = useState('');
+  const [editStudentPhone, setEditStudentPhone] = useState('');
+
   const [message, setMessage] = useState('');
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
 
   const excelInputRef = useRef<HTMLInputElement>(null);
   const backupInputRef = useRef<HTMLInputElement>(null);
+  const handleBackPressRef = useRef<(isNative: boolean) => void>(() => {});
+  const webGuardPushedRef = useRef(false);
 
   const selectedCourse = useMemo(
     () => courses.find((c) => c.id === selectedCourseId) ?? null,
@@ -167,6 +178,7 @@ export function App() {
   useEffect(() => {
     if (page !== 'home' && page !== 'students' && page !== 'reports' && !selectedCourse) {
       setAttendanceDirty(false);
+      setNavOrigin('home');
       setPage('home');
       setSelectedCourseId(0);
       setActiveSessionId(null);
@@ -216,9 +228,14 @@ export function App() {
 
   const requestBack = () =>
     guarded(() => {
-      if (page === 'students' || page === 'reports') {
+      if (
+        (page === 'students' || page === 'reports') &&
+        navOrigin === 'course' &&
+        selectedCourse
+      ) {
         setPage('course');
       } else {
+        setNavOrigin('home');
         setPage('home');
         setSelectedCourseId(0);
         setActiveSessionId(null);
@@ -230,8 +247,150 @@ export function App() {
     setSelectedCourseId(courseId);
     setActiveSessionId(courseSessions[0]?.id ?? null);
     setAttendanceDirty(false);
+    setNavOrigin('course');
     setPage('course');
   };
+
+  const openEditStudentDialog = (student: Student) => {
+    setEditStudentTarget(student);
+    setEditStudentNumber(student.studentNumber);
+    setEditStudentFullName(student.fullName);
+    setEditStudentPhone(student.phone);
+  };
+
+  const hasAnyOverlay =
+    showDatePicker ||
+    showWeekdayPicker ||
+    showTimePicker ||
+    message.trim().length > 0 ||
+    pendingAction !== null ||
+    editStudentTarget !== null ||
+    showStudentDialog ||
+    showSessionDialog ||
+    showEditCourseDialog ||
+    showCourseDialog ||
+    showDeleteCourse ||
+    showRestoreConfirm ||
+    showExcelCoursePick ||
+    bulkMenuOpen ||
+    menuOpen;
+
+  handleBackPressRef.current = (isNative: boolean) => {
+    if (showDatePicker) {
+      setShowDatePicker(false);
+      return;
+    }
+    if (showWeekdayPicker) {
+      setShowWeekdayPicker(false);
+      return;
+    }
+    if (showTimePicker) {
+      setShowTimePicker(false);
+      return;
+    }
+    if (message.trim().length > 0) {
+      setMessage('');
+      return;
+    }
+    if (pendingAction !== null) {
+      setPendingAction(null);
+      return;
+    }
+    if (editStudentTarget !== null) {
+      setEditStudentTarget(null);
+      return;
+    }
+    if (showStudentDialog) {
+      setShowStudentDialog(false);
+      return;
+    }
+    if (showSessionDialog) {
+      setShowSessionDialog(false);
+      return;
+    }
+    if (showEditCourseDialog) {
+      setShowEditCourseDialog(false);
+      return;
+    }
+    if (showCourseDialog) {
+      setShowCourseDialog(false);
+      return;
+    }
+    if (showDeleteCourse) {
+      setShowDeleteCourse(false);
+      return;
+    }
+    if (showRestoreConfirm) {
+      setShowRestoreConfirm(false);
+      return;
+    }
+    if (showExcelCoursePick) {
+      setShowExcelCoursePick(false);
+      return;
+    }
+    if (bulkMenuOpen) {
+      setBulkMenuOpen(false);
+      return;
+    }
+    if (menuOpen) {
+      setMenuOpen(false);
+      return;
+    }
+
+    const ev = new CustomEvent('hozorban-close-modal', { cancelable: true });
+    window.dispatchEvent(ev);
+    if (ev.defaultPrevented) {
+      return;
+    }
+
+    if (page !== 'home') {
+      requestBack();
+      return;
+    }
+
+    if (isNative) {
+      void CapacitorApp.exitApp();
+    }
+  };
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let active = true;
+    let handle: { remove: () => Promise<void> } | null = null;
+
+    CapacitorApp.addListener('backButton', () => {
+      handleBackPressRef.current(true);
+    }).then((h) => {
+      if (active) {
+        handle = h;
+      } else {
+        void h.remove();
+      }
+    });
+
+    return () => {
+      active = false;
+      void handle?.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (Capacitor.isNativePlatform()) return;
+    const onPopState = () => {
+      webGuardPushedRef.current = false;
+      handleBackPressRef.current(false);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (Capacitor.isNativePlatform()) return;
+    if ((page !== 'home' || hasAnyOverlay) && !webGuardPushedRef.current) {
+      window.history.pushState({ hozorbanGuard: true }, '');
+      webGuardPushedRef.current = true;
+    }
+  }, [page, hasAnyOverlay]);
 
   const handleExcelFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -241,7 +400,7 @@ export function App() {
     if (!file || !targetCourse) return;
 
     try {
-      const rows = await readStudentRowsFromXlsx(file);
+      const rows = await readStudentRowsFromFile(file);
       const { parsed, skipped } = parseStudentRows(rows);
       let added = 0;
       let existing = 0;
@@ -272,7 +431,7 @@ export function App() {
       setMessage(parts.join(''));
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : 'ساختار فایل را بررسی کنید';
-      setMessage(`خواندن فایل Excel ناموفق بود: ${errMsg}`);
+      setMessage(`خواندن فایل ناموفق بود: ${errMsg}`);
     }
   };
 
@@ -286,6 +445,7 @@ export function App() {
       const { state, summary } = parseBackupFileText(text);
       setDb(state);
       setAttendanceDirty(false);
+      setNavOrigin('home');
       setPage('home');
       setSelectedCourseId(0);
       setActiveSessionId(null);
@@ -303,7 +463,7 @@ export function App() {
         <input
           ref={excelInputRef}
           type="file"
-          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,*/*"
+          accept=".xlsx,.rtf,application/rtf,text/rtf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,*/*"
           className="hidden"
           onChange={handleExcelFile}
         />
@@ -510,6 +670,10 @@ export function App() {
               }}
               onAddStudentClick={() => setShowStudentDialog(true)}
               onImportExcelClick={() => excelInputRef.current?.click()}
+              onEditStudent={openEditStudentDialog}
+              onRemoveStudent={(s) =>
+                setDb((prev) => removeStudentFromCourseState(prev, selectedCourse.id, s.id))
+              }
               onUpdateSession={(updated) => setDb((prev) => updateSessionInState(prev, updated))}
               onDeleteSession={(id) => {
                 setDb((prev) => deleteSessionFromState(prev, id));
@@ -519,6 +683,7 @@ export function App() {
               onSaveAttendance={(session, records) => {
                 setDb((prev) => saveSessionAndAttendance(prev, session, records));
                 setAttendanceDirty(false);
+                setNavOrigin('home');
                 setSelectedCourseId(0);
                 setActiveSessionId(null);
                 setPage('home');
@@ -560,6 +725,7 @@ export function App() {
                   setShowExcelCoursePick(true);
                 }
               }}
+              onEdit={openEditStudentDialog}
               onRemove={(s) =>
                 setDb((prev) =>
                   selectedCourseId === 0
@@ -592,6 +758,7 @@ export function App() {
             type="button"
             onClick={() =>
               guarded(() => {
+                setNavOrigin('home');
                 setPage('home');
                 setSelectedCourseId(0);
                 setActiveSessionId(null);
@@ -619,6 +786,11 @@ export function App() {
             type="button"
             onClick={() =>
               guarded(() => {
+                if (page === 'home') {
+                  setNavOrigin('home');
+                } else if (page === 'course') {
+                  setNavOrigin('course');
+                }
                 if (!selectedCourse && courses.length > 0) {
                   setSelectedCourseId(courses[0].id);
                 }
@@ -648,6 +820,11 @@ export function App() {
             onClick={() =>
               guarded(() => {
                 if (page === 'home') {
+                  setNavOrigin('home');
+                  setSelectedCourseId(0);
+                } else if (page === 'course') {
+                  setNavOrigin('course');
+                } else if (page === 'reports' && navOrigin === 'home') {
                   setSelectedCourseId(0);
                 }
                 setPage('students');
@@ -975,7 +1152,7 @@ export function App() {
                 className="px-3 py-2 rounded-xl text-[13px] font-medium text-[#1E7E52] hover:bg-[#DFF3EA] cursor-pointer ml-auto flex items-center gap-1"
               >
                 <Upload className="w-4 h-4" />
-                <span>ورود از Excel</span>
+                <span>ورود از Excel / RTF</span>
               </button>
               <button
                 type="button"
@@ -1033,14 +1210,7 @@ export function App() {
               inputMode="numeric"
               value={studentNumber}
               onChange={(e) => setStudentNumber(e.target.value)}
-              placeholder="شماره دانشجویی"
-              className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
-            />
-            <input
-              type="text"
-              value={studentFirstName}
-              onChange={(e) => setStudentFirstName(e.target.value)}
-              placeholder="نام"
+              placeholder="کد دانشجو"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
             <input
@@ -1048,6 +1218,13 @@ export function App() {
               value={studentLastName}
               onChange={(e) => setStudentLastName(e.target.value)}
               placeholder="نام خانوادگی"
+              className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
+            />
+            <input
+              type="text"
+              value={studentFirstName}
+              onChange={(e) => setStudentFirstName(e.target.value)}
+              placeholder="نام"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
             <input
@@ -1060,11 +1237,89 @@ export function App() {
           </div>
         </ModalDialog>
 
-        {/* Dialog: Pick Course for Excel Import when viewing All Classes */}
+        {/* Dialog: Edit Student */}
+        <ModalDialog
+          open={editStudentTarget !== null}
+          onClose={() => setEditStudentTarget(null)}
+          title="ویرایش مشخصات دانشجو"
+          actions={
+            <>
+              <button
+                type="button"
+                onClick={() => setEditStudentTarget(null)}
+                className="px-4 py-2 rounded-xl text-[14px] font-medium text-gray-600 hover:bg-black/5 cursor-pointer"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!editStudentTarget) return;
+                  const number = normalizeDigits(editStudentNumber).replace(/\s+/g, '');
+                  const name = normalizePersianText(editStudentFullName);
+                  const phone = normalizeDigits(editStudentPhone).replace(/\s+/g, '');
+                  if (!number || !name) {
+                    setMessage('کد دانشجو و نام و نام خانوادگی نمی‌توانند خالی باشند.');
+                    return;
+                  }
+                  const duplicate = db.students.find(
+                    (s) => s.id !== editStudentTarget.id && s.studentNumber === number,
+                  );
+                  if (duplicate) {
+                    setMessage(
+                      `کد دانشجو «${number}» قبلاً برای «${duplicate.fullName}» ثبت شده است.`,
+                    );
+                    return;
+                  }
+                  setDb((prev) =>
+                    updateStudentInState(prev, {
+                      ...editStudentTarget,
+                      studentNumber: number,
+                      fullName: name,
+                      phone,
+                    }),
+                  );
+                  setEditStudentTarget(null);
+                  setMessage('مشخصات دانشجو ویرایش شد.');
+                }}
+                className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#1E7E52] hover:bg-[#DFF3EA] cursor-pointer"
+              >
+                ذخیره تغییرات
+              </button>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-2.5">
+            <input
+              type="text"
+              inputMode="numeric"
+              value={editStudentNumber}
+              onChange={(e) => setEditStudentNumber(e.target.value)}
+              placeholder="کد دانشجو"
+              className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
+            />
+            <input
+              type="text"
+              value={editStudentFullName}
+              onChange={(e) => setEditStudentFullName(e.target.value)}
+              placeholder="نام و نام خانوادگی"
+              className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
+            />
+            <input
+              type="tel"
+              value={editStudentPhone}
+              onChange={(e) => setEditStudentPhone(e.target.value)}
+              placeholder="شماره تماس (اختیاری)"
+              className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
+            />
+          </div>
+        </ModalDialog>
+
+        {/* Dialog: Pick Course for Excel / RTF Import when viewing All Classes */}
         <ModalDialog
           open={showExcelCoursePick}
           onClose={() => setShowExcelCoursePick(false)}
-          title="انتخاب کلاس برای ورود اکسل"
+          title="انتخاب کلاس برای ورود فایل"
           actions={
             <>
               <button
@@ -1082,14 +1337,14 @@ export function App() {
                 }}
                 className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#1E7E52] hover:bg-[#DFF3EA] cursor-pointer"
               >
-                انتخاب فایل اکسل
+                انتخاب فایل اکسل یا RTF
               </button>
             </>
           }
         >
           <div className="flex flex-col gap-2">
             <p className="text-[13.5px] text-gray-600">
-              دانشجویان فایل اکسل به کدام کلاس اضافه شوند؟
+              دانشجویان فایل اکسل یا RTF به کدام کلاس اضافه شوند؟
             </p>
             <select
               value={studentTargetCourseId || courses[0]?.id || ''}
@@ -1125,6 +1380,7 @@ export function App() {
                   if (!selectedCourse) return;
                   setDb((prev) => deleteCourseFromState(prev, selectedCourse.id));
                   setShowDeleteCourse(false);
+                  setNavOrigin('home');
                   setSelectedCourseId(0);
                   setActiveSessionId(null);
                   setPage('home');

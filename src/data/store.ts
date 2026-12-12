@@ -152,6 +152,16 @@ export function removeStudentFromCourseState(
   return deleteOrphanStudents(next);
 }
 
+export function updateStudentInState(
+  state: HozorbanDatabaseState,
+  updated: Student,
+): HozorbanDatabaseState {
+  return {
+    ...state,
+    students: state.students.map((s) => (s.id === updated.id ? updated : s)),
+  };
+}
+
 export function updateSessionInState(
   state: HozorbanDatabaseState,
   updated: ClassSession,

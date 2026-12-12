@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Check, GraduationCap, Plus, Search, Trash2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check, GraduationCap, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { Course, Student, StudentReport } from '../types';
 import { normalizeDigits, normalizePersianText, toPersianDigits } from '../utils/persian';
 import { EmptyState, ModalDialog } from './CommonUI';
@@ -13,6 +13,7 @@ interface StudentsScreenProps {
   reports: StudentReport[];
   onAdd: () => void;
   onImportExcel: () => void;
+  onEdit: (student: Student) => void;
   onRemove: (student: Student) => void;
 }
 
@@ -38,10 +39,22 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
   reports,
   onAdd,
   onImportExcel,
+  onEdit,
   onRemove,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [removeTarget, setRemoveTarget] = useState<Student | null>(null);
+
+  useEffect(() => {
+    const onCloseModal = (e: Event) => {
+      if (removeTarget) {
+        e.preventDefault();
+        setRemoveTarget(null);
+      }
+    };
+    window.addEventListener('hozorban-close-modal', onCloseModal);
+    return () => window.removeEventListener('hozorban-close-modal', onCloseModal);
+  }, [removeTarget]);
 
   const reportByStudentId = useMemo(() => {
     const map = new Map<number, StudentReport>();
@@ -95,13 +108,13 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
         />
       </div>
 
-      {/* Full-width Soft Blue Excel Button */}
+      {/* Full-width Soft Blue Excel / RTF Button */}
       <button
         type="button"
         onClick={onImportExcel}
         className="w-full h-[46px] rounded-full bg-[#DCE4FF] hover:bg-[#ced9ff] text-[#1D2B4F] font-semibold text-[14.5px] flex items-center justify-center transition cursor-pointer"
       >
-        افزودن از اکسل
+        افزودن از اکسل یا RTF
       </button>
 
       {/* Student Cards */}
@@ -113,7 +126,7 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
                 ? 'هنوز دانشجویی ثبت نشده است'
                 : `در کلاس «${selectedCourseTitle}» دانشجویی ثبت نشده است`
             }
-            subtitle="با دکمه‌ی «+ دانشجو جدید» یا «افزودن از اکسل» دانشجو اضافه کنید."
+            subtitle="با دکمه‌ی «+ دانشجو جدید» یا «افزودن از اکسل یا RTF» دانشجو اضافه کنید."
           />
         </div>
       ) : filteredStudents.length === 0 ? (
@@ -166,14 +179,24 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    aria-label="حذف دانشجو"
-                    onClick={() => setRemoveTarget(s)}
-                    className="p-2 rounded-full hover:bg-[#FCE4EC] text-gray-400 hover:text-[#C23B58] cursor-pointer transition shrink-0"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      aria-label="ویرایش دانشجو"
+                      onClick={() => onEdit(s)}
+                      className="p-2 rounded-full hover:bg-black/5 text-gray-500 hover:text-[#1D2228] cursor-pointer transition"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="حذف دانشجو"
+                      onClick={() => setRemoveTarget(s)}
+                      className="p-2 rounded-full hover:bg-[#FCE4EC] text-gray-400 hover:text-[#C23B58] cursor-pointer transition"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
 
                 {/* Attendance Stats Strip */}
