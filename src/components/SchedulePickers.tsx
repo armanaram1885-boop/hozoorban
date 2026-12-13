@@ -190,7 +190,7 @@ const TimeWheelColumn: React.FC<TimeWheelColumnProps> = ({
   );
 };
 
-const ALLOWED_MINUTES = [15, 30, 45] as const;
+const ALLOWED_MINUTES = [0, 15, 30, 45] as const;
 
 function parseInitialTime(value: string): [number, number] {
   const norm = normalizeDigits(value).trim();
@@ -199,11 +199,11 @@ function parseInitialTime(value: string): [number, number] {
     const h = Number.parseInt(match[1], 10);
     const m = Number.parseInt(match[2], 10);
     if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
-      const snappedMinute = m < 23 ? 15 : m < 38 ? 30 : 45;
+      const snappedMinute = m < 8 ? 0 : m < 23 ? 15 : m < 38 ? 30 : 45;
       return [h, snappedMinute];
     }
   }
-  return [8, 15];
+  return [8, 0];
 }
 
 interface TimePickerDialogProps {

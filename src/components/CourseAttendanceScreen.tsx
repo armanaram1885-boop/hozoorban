@@ -494,24 +494,45 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                   expandedNotes[student.id] || noteVal.trim().length > 0,
                 );
                 const isAltRow = idx % 2 === 1;
+                const cardSurfaceCls =
+                  status === 'PRESENT'
+                    ? isAltRow
+                      ? 'bg-[#E2F5EA] border-[#B6E2C8]'
+                      : 'bg-[#EDF9F2] border-[#C4E9D3]'
+                    : status === 'ABSENT'
+                      ? isAltRow
+                        ? 'bg-[#FCE4E9] border-[#F0BBC7]'
+                        : 'bg-[#FDEFF2] border-[#F4C8D2]'
+                      : isAltRow
+                        ? 'bg-[#FDF2DF] border-[#EED09D]'
+                        : 'bg-[#FEF7EA] border-[#F2D9AE]';
+                const numBadgeCls =
+                  status === 'PRESENT'
+                    ? 'bg-[#CBEBD8] text-[#175B3A]'
+                    : status === 'ABSENT'
+                      ? 'bg-[#F7CED7] text-[#9A223D]'
+                      : 'bg-[#F7E0B5] text-[#8A5310]';
 
                 return (
                   <div
                     key={student.id}
-                    className={`rounded-[22px] p-3.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] flex flex-col gap-3 border transition-colors ${
-                      isAltRow
-                        ? 'bg-[#EAEEF4] border-[#D7DFE9]'
-                        : 'bg-white border-gray-100'
-                    }`}
+                    className={`rounded-[22px] p-3.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] flex flex-col gap-3 border transition-colors ${cardSurfaceCls}`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex-1 min-w-0">
-                        <p className="font-bold text-[16.5px] text-[#1D2228] leading-snug">
-                          {student.fullName}
-                        </p>
-                        <p className="text-[12.5px] text-gray-500 mt-0.5">
-                          {toPersianDigits(student.studentNumber)}
-                        </p>
+                      <div className="flex items-start gap-2 flex-1 min-w-0">
+                        <span
+                          className={`w-6 h-6 mt-0.5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${numBadgeCls}`}
+                        >
+                          {toPersianDigits(idx + 1)}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-bold text-[16.5px] text-[#1D2228] leading-snug">
+                            {student.fullName}
+                          </p>
+                          <p className="text-[12.5px] text-gray-500 mt-0.5">
+                            {toPersianDigits(student.studentNumber)}
+                          </p>
+                        </div>
                       </div>
 
                       <div className="flex items-center gap-0.5 shrink-0">
@@ -545,10 +566,10 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                         const selected = status === key;
                         const selectedCls =
                           key === 'PRESENT'
-                            ? 'bg-[#DCF3E7] border-[#2FA06A] text-[#1E7E52] font-semibold'
+                            ? 'bg-[#C4ECD5] border-[#238653] text-[#145332] font-bold'
                             : key === 'ABSENT'
-                              ? 'bg-[#FDE8EC] border-[#C23B58] text-[#C23B58] font-semibold'
-                              : 'bg-[#FDF0DD] border-[#D9822B] text-[#B8741E] font-semibold';
+                              ? 'bg-[#F8CBD5] border-[#C23B58] text-[#8C1C36] font-bold'
+                              : 'bg-[#FADFA9] border-[#C97B1A] text-[#824B0A] font-bold';
                         return (
                           <button
                             key={key}
@@ -560,7 +581,7 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                             className={`flex-1 h-[36px] rounded-[11px] text-[12.5px] border transition cursor-pointer ${
                               selected
                                 ? selectedCls
-                                : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50 font-medium'
+                                : 'bg-white/90 border-gray-200 text-gray-700 hover:bg-white font-medium'
                             }`}
                           >
                             {label}

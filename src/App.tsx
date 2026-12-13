@@ -36,7 +36,7 @@ import {
   updateSessionInState,
   updateStudentInState,
 } from './data/store';
-import { ClassSession, HozorbanDatabaseState, Student } from './types';
+import { ClassSession, Course, HozorbanDatabaseState, Student } from './types';
 import {
   parseBackupFileText,
   saveBackupToDocumentsFolder,
@@ -94,6 +94,7 @@ export function App() {
   const [page, setPage] = useState<Page>('home');
   const [navOrigin, setNavOrigin] = useState<'home' | 'course'>('home');
   const [selectedCourseId, setSelectedCourseId] = useState<number>(0);
+  const [reportsCourseId, setReportsCourseId] = useState<number>(0);
   const [detailStudentId, setDetailStudentId] = useState<number | null>(null);
   // null = no session selected; 0 = unsaved draft session; >0 = saved session id
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
@@ -110,6 +111,7 @@ export function App() {
 
   const [showCourseDialog, setShowCourseDialog] = useState(false);
   const [showEditCourseDialog, setShowEditCourseDialog] = useState(false);
+  const [courseModalTarget, setCourseModalTarget] = useState<Course | null>(null);
   const [showSessionDialog, setShowSessionDialog] = useState(false);
   const [showStudentDialog, setShowStudentDialog] = useState(false);
   const [showDeleteCourse, setShowDeleteCourse] = useState(false);
@@ -171,6 +173,29 @@ export function App() {
     () => getReportsForCourse(db, selectedCourseId),
     [db, selectedCourseId],
   );
+
+  const reportsCourse = useMemo(
+    () => courses.find((c) => c.id === reportsCourseId) ?? null,
+    [courses, reportsCourseId],
+  );
+
+  const reportsStudents = useMemo(
+    () => getStudentsForCourse(db, reportsCourseId),
+    [db, reportsCourseId],
+  );
+
+  const reportsSessions = useMemo(
+    () => getSessionsForCourse(db, reportsCourseId),
+    [db, reportsCourseId],
+  );
+
+  const reportsList = useMemo(
+    () => getReportsForCourse(db, reportsCourseId),
+    [db, reportsCourseId],
+  );
+
+  const activeCourseForEdit =
+    courseModalTarget ?? (page === 'reports' ? reportsCourse : selectedCourse);
 
   const allStudentsSorted = useMemo(
     () => [...db.students].sort((a, b) => a.fullName.localeCompare(b.fullName, 'fa')),
@@ -373,6 +398,7 @@ export function App() {
     }
     if (showEditCourseDialog) {
       setShowEditCourseDialog(false);
+      setCourseModalTarget(null);
       return;
     }
     if (showCourseDialog) {
@@ -381,6 +407,7 @@ export function App() {
     }
     if (showDeleteCourse) {
       setShowDeleteCourse(false);
+      setCourseModalTarget(null);
       return;
     }
     if (showDeleteDetailStudent) {
@@ -642,16 +669,17 @@ export function App() {
                     </button>
                   </>
                 ) : (
-                  selectedCourse && (
+                  activeCourseForEdit && (
                     <button
                       type="button"
                       aria-label="ویرایش کلاس"
                       onClick={() => {
-                        setCourseName(selectedCourse.title);
-                        setCourseDescription(selectedCourse.description);
-                        setCourseWeekday(selectedCourse.weekday);
-                        setCourseTime(selectedCourse.classTime);
-                        setCourseActiveEdit(selectedCourse.isActive);
+                        setCourseModalTarget(activeCourseForEdit);
+                        setCourseName(activeCourseForEdit.title);
+                        setCourseDescription(activeCourseForEdit.description);
+                        setCourseWeekday(activeCourseForEdit.weekday);
+                        setCourseTime(activeCourseForEdit.classTime);
+                        setCourseActiveEdit(activeCourseForEdit.isActive);
                         setShowEditCourseDialog(true);
                       }}
                       className="p-2 rounded-full hover:bg-black/5 text-[#1D2228] cursor-pointer transition"
@@ -748,6 +776,19 @@ export function App() {
                 setShowCourseDialog(true);
               }}
               onOpen={(c) => handleOpenCourse(c.id)}
+              onEdit={(c) => {
+                setCourseModalTarget(c);
+                setCourseName(c.title);
+                setCourseDescription(c.description);
+                setCourseWeekday(c.weekday);
+                setCourseTime(c.classTime);
+                setCourseActiveEdit(c.isActive);
+                setShowEditCourseDialog(true);
+              }}
+              onDelete={(c) => {
+                setCourseModalTarget(c);
+                setShowDeleteCourse(true);
+              }}
             />
           )}
 
@@ -866,15 +907,12 @@ export function App() {
           {page === 'reports' && (
             <ReportsScreen
               courses={courses}
-              selectedCourse={selectedCourse}
-              onSelectCourse={(id) => {
-                setSelectedCourseId(id);
-                setActiveSessionId(null);
-              }}
-              students={students}
-              sessions={sessions}
+              selectedCourse={reportsCourse}
+              onSelectCourse={(id) => setReportsCourseId(id)}
+              students={reportsStudents}
+              sessions={reportsSessions}
               attendance={db.attendance}
-              reports={reports}
+              reports={reportsList}
               onNotify={(msg) => setMessage(msg)}
             />
           )}
@@ -915,13 +953,13 @@ export function App() {
             type="button"
             onClick={() =>
               guarded(() => {
+                if (page !== 'reports') {
+                  setReportsCourseId(0);
+                }
                 if (page === 'home') {
                   setNavOrigin('home');
                 } else if (page === 'course') {
                   setNavOrigin('course');
-                }
-                if (!selectedCourse && courses.length > 0) {
-                  setSelectedCourseId(courses[0].id);
                 }
                 setPage('reports');
               })
@@ -1069,6 +1107,7 @@ export function App() {
             setShowEditCourseDialog(false);
             setShowWeekdayPicker(false);
             setShowTimePicker(false);
+            setCourseModalTarget(null);
           }}
           title="ویرایش کلاس"
           actions={
@@ -1092,6 +1131,7 @@ export function App() {
                   setShowEditCourseDialog(false);
                   setShowWeekdayPicker(false);
                   setShowTimePicker(false);
+                  setCourseModalTarget(null);
                 }}
                 className="px-4 py-2 rounded-xl text-[14px] font-medium text-gray-600 hover:bg-black/5 cursor-pointer"
               >
@@ -1100,10 +1140,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => {
-                  if (!selectedCourse || !courseName.trim()) return;
+                  if (!activeCourseForEdit || !courseName.trim()) return;
                   setDb((prev) =>
                     updateCourseInState(prev, {
-                      ...selectedCourse,
+                      ...activeCourseForEdit,
                       title: normalizePersianText(courseName),
                       description: courseDescription.trim(),
                       weekday: courseWeekday.trim(),
@@ -1114,6 +1154,7 @@ export function App() {
                   setShowWeekdayPicker(false);
                   setShowTimePicker(false);
                   setShowEditCourseDialog(false);
+                  setCourseModalTarget(null);
                 }}
                 className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#1E7E52] hover:bg-[#DFF3EA] cursor-pointer"
               >
@@ -1526,14 +1567,20 @@ export function App() {
 
         {/* Dialog: Delete Course */}
         <ModalDialog
-          open={showDeleteCourse && selectedCourse !== null}
-          onClose={() => setShowDeleteCourse(false)}
+          open={showDeleteCourse && activeCourseForEdit !== null}
+          onClose={() => {
+            setShowDeleteCourse(false);
+            setCourseModalTarget(null);
+          }}
           title="حذف کلاس"
           actions={
             <>
               <button
                 type="button"
-                onClick={() => setShowDeleteCourse(false)}
+                onClick={() => {
+                  setShowDeleteCourse(false);
+                  setCourseModalTarget(null);
+                }}
                 className="px-4 py-2 rounded-xl text-[14px] font-medium text-gray-600 hover:bg-black/5 cursor-pointer"
               >
                 انصراف
@@ -1541,13 +1588,20 @@ export function App() {
               <button
                 type="button"
                 onClick={() => {
-                  if (!selectedCourse) return;
-                  setDb((prev) => deleteCourseFromState(prev, selectedCourse.id));
+                  if (!activeCourseForEdit) return;
+                  const deletedId = activeCourseForEdit.id;
+                  setDb((prev) => deleteCourseFromState(prev, deletedId));
                   setShowDeleteCourse(false);
-                  setNavOrigin('home');
-                  setSelectedCourseId(0);
-                  setActiveSessionId(null);
-                  setPage('home');
+                  setCourseModalTarget(null);
+                  if (reportsCourseId === deletedId) setReportsCourseId(0);
+                  if (selectedCourseId === deletedId) {
+                    setSelectedCourseId(0);
+                    setActiveSessionId(null);
+                  }
+                  if (page !== 'reports' && page !== 'home') {
+                    setNavOrigin('home');
+                    setPage('home');
+                  }
                   setMessage('کلاس حذف شد.');
                 }}
                 className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#C23B58] hover:bg-[#FCE4EC] cursor-pointer"
@@ -1558,8 +1612,8 @@ export function App() {
           }
         >
           <p className="text-gray-700 leading-relaxed">
-            کلاس «{selectedCourse?.title}» همراه با همه‌ی جلسات و حضور و غیاب‌های ثبت‌شده‌اش حذف
-            می‌شود. این کار قابل بازگشت نیست.
+            کلاس «{activeCourseForEdit?.title}» همراه با همه‌ی جلسات و حضور و غیاب‌های ثبت‌شده‌اش
+            حذف می‌شود. این کار قابل بازگشت نیست.
           </p>
         </ModalDialog>
 

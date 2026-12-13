@@ -286,10 +286,11 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
         </div>
 
         <select
-          value={selectedCourse?.id ?? ''}
+          value={selectedCourse?.id ?? 0}
           onChange={(e) => onSelectCourse(Number(e.target.value))}
           className="w-full rounded-[14px] border border-gray-300 bg-white px-3.5 py-2.5 text-[15px] font-semibold text-[#1D2228] focus:outline-none focus:border-[#3955B2] cursor-pointer"
         >
+          <option value={0}>انتخاب کلاس مورد نظر...</option>
           {courses.map((c) => (
             <option key={c.id} value={c.id}>
               {formatCourseWithSchedule(c)}
@@ -297,23 +298,37 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
           ))}
         </select>
 
-        <button
-          type="button"
-          onClick={() => {
-            setRefreshTick((t) => t + 1);
-            setRefreshBanner('گزارش با آخرین داده‌های ثبت‌شده به‌روزرسانی شد.');
-            setTimeout(() => setRefreshBanner(''), 2500);
-          }}
-          className="no-print w-full h-[46px] rounded-[14px] bg-[#DCE4FF] hover:bg-[#ced9ff] text-[#1D2B4F] font-semibold text-[14px] flex items-center justify-center gap-2 transition cursor-pointer"
-        >
-          <RefreshCw className="w-4 h-4" />
-          <span>به‌روزرسانی و واکشی گزارش</span>
-        </button>
+        {selectedCourse && (
+          <button
+            type="button"
+            onClick={() => {
+              setRefreshTick((t) => t + 1);
+              setRefreshBanner('گزارش با آخرین داده‌های ثبت‌شده به‌روزرسانی شد.');
+              setTimeout(() => setRefreshBanner(''), 2500);
+            }}
+            className="no-print w-full h-[46px] rounded-[14px] bg-[#DCE4FF] hover:bg-[#ced9ff] text-[#1D2B4F] font-semibold text-[14px] flex items-center justify-center gap-2 transition cursor-pointer"
+          >
+            <RefreshCw className="w-4 h-4" />
+            <span>به‌روزرسانی و واکشی گزارش</span>
+          </button>
+        )}
 
         {refreshBanner && (
           <p className="text-[12px] text-[#1E7E52] text-center font-medium">{refreshBanner}</p>
         )}
       </section>
+
+      {!selectedCourse ? (
+        <section className="flex-1 min-h-[280px] rounded-[24px] bg-white p-6 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col items-center justify-center text-center gap-4">
+          <div className="w-16 h-16 rounded-full bg-[#EEF2FF] text-[#3955B2] flex items-center justify-center">
+            <BarChart2 className="w-8 h-8" />
+          </div>
+          <p className="text-[16px] font-semibold text-[#1D2228] leading-relaxed max-w-[300px]">
+            لطفاً برای مشاهده گزارش، کلاس مورد نظر را انتخاب نمایید.
+          </p>
+        </section>
+      ) : (
+        <>
 
       {/* Card 2: شاخص کلی انضباط و حضور */}
       <section className="rounded-[24px] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col gap-3.5">
@@ -779,6 +794,8 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
           )}
         </div>
       </section>
+        </>
+      )}
     </div>
   );
 };

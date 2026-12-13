@@ -23,13 +23,6 @@ interface StudentsScreenProps {
   onRemove: (student: Student) => void;
 }
 
-const AVATAR_GRADIENTS = [
-  'linear-gradient(135deg, #4F7DF3 0%, #36B5A8 100%)',
-  'linear-gradient(135deg, #E86A7B 0%, #F2A65A 100%)',
-  'linear-gradient(135deg, #34B88A 0%, #4BA3E3 100%)',
-  'linear-gradient(135deg, #E07A5F 0%, #5299D3 100%)',
-] as const;
-
 const COURSE_TAG_STYLES = [
   'bg-[#E5EDFF] text-[#23408E] border border-[#CFDDFF]',
   'bg-[#E1F5EE] text-[#17694B] border border-[#BDE8D8]',
@@ -148,7 +141,6 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
             const absentSessions = rep?.absentCount ?? 0;
             const total = presentSessions + absentSessions;
             const percent = total === 0 ? 100 : Math.round((presentSessions * 100) / total);
-            const gradient = AVATAR_GRADIENTS[idx % AVATAR_GRADIENTS.length];
             const enrolledCourses = studentCoursesMap[s.id] ?? [];
 
             return (
@@ -157,16 +149,13 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
                 onClick={() => onSelectStudent(s)}
                 className="rounded-[22px] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] border border-transparent hover:border-[#C7D2FE] flex flex-col gap-3 cursor-pointer transition"
               >
-                <div className="flex items-center gap-3">
-                  <div
-                    className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold text-[18px] shrink-0"
-                    style={{ background: gradient }}
-                  >
-                    {s.fullName.charAt(0) || '؟'}
-                  </div>
+                <div className="flex items-start gap-2.5">
+                  <span className="w-6 h-6 mt-0.5 rounded-full bg-[#DCE4FF] text-[#1D2B4F] flex items-center justify-center font-bold text-[11px] shrink-0">
+                    {toPersianDigits(idx + 1)}
+                  </span>
 
                   <div className="flex-1 min-w-0">
-                    <p className="font-bold text-[17px] text-[#1D2228] leading-snug">
+                    <p className="font-bold text-[16.5px] text-[#1D2228] leading-snug">
                       {s.fullName}
                     </p>
                     <p className="text-[13px] text-gray-500 truncate mt-0.5">
