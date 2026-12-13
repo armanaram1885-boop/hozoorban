@@ -1,15 +1,24 @@
 import { migrateLegacyStudentToLastFirst } from '../data/store';
 import { BackupPayload, HozorbanDatabaseState } from '../types';
 import {
+  getLastBackupMeta,
+  LastBackupMeta,
+  listAndroidBackupFiles,
+  openTextFileWithSameLocation,
+  readAndroidBackupText,
   saveBinaryToAndroidDocuments,
   saveBinaryWithLocationChoice,
+  SavedAndroidBackupFile,
   utf8ToBytes,
 } from './fileSave';
-import { persianDate } from './persian';
+import { pad2, persianDate } from './persian';
+
+export type { LastBackupMeta, SavedAndroidBackupFile };
 
 const BACKUP_FORMAT = 'hozorban-backup';
 const BACKUP_VERSION = 1;
 const NAME_ORDER_VERSION = 2;
+const BACKUP_PICKER_ID = 'hozorban-backup';
 
 export function createBackupJson(state: HozorbanDatabaseState): string {
   const payload: BackupPayload = {
@@ -27,7 +36,10 @@ export function createBackupJson(state: HozorbanDatabaseState): string {
 }
 
 function buildBackupFilename(): string {
-  return `hozorban-backup-${persianDate(Date.now()).replace(/\//g, '-')}.json`;
+  const now = new Date();
+  const datePart = persianDate(now.getTime()).replace(/\//g, '-');
+  const timePart = `${pad2(now.getHours())}-${pad2(now.getMinutes())}`;
+  return `hozorban-backup-${datePart}-${timePart}.json`;
 }
 
 export async function saveBackupWithLocationPicker(
@@ -42,6 +54,9 @@ export async function saveBackupWithLocationPicker(
     extension: 'json',
     description: 'فایل پشتیبان حضوربان (JSON)',
     dialogTitle: 'فایل پشتیبان را کجا ذخیره می‌کنید؟',
+    pickerId: BACKUP_PICKER_ID,
+    startIn: 'documents',
+    trackAsBackup: true,
   });
   return { status, filename };
 }
@@ -51,7 +66,31 @@ export async function saveBackupToDocumentsFolder(
 ): Promise<string> {
   const filename = buildBackupFilename();
   const bytes = utf8ToBytes(createBackupJson(state));
-  return saveBinaryToAndroidDocuments(filename, bytes);
+  return saveBinaryToAndroidDocuments(filename, bytes, { trackAsBackup: true });
+}
+
+export function getLastSavedBackupMeta(): LastBackupMeta | null {
+  return getLastBackupMeta();
+}
+
+export async function listSavedBackupFiles(): Promise<SavedAndroidBackupFile[]> {
+  return listAndroidBackupFiles();
+}
+
+export async function readSavedBackupFileText(
+  file: Pick<SavedAndroidBackupFile, 'path' | 'directory'>,
+): Promise<string> {
+  return readAndroidBackupText(file);
+}
+
+export async function openBackupFileFromSameLocation() {
+  return openTextFileWithSameLocation({
+    pickerId: BACKUP_PICKER_ID,
+    startIn: 'documents',
+    extension: 'json',
+    mimeType: 'application/json',
+    description: 'فایل پشتیبان حضوربان (JSON)',
+  });
 }
 
 export function parseBackupFileText(text: string): {

@@ -5,7 +5,9 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   BarChart2,
+  FileText,
   FolderDown,
+  FolderOpen,
   Home,
   Info,
   MoreVertical,
@@ -38,9 +40,15 @@ import {
 } from './data/store';
 import { ClassSession, Course, HozorbanDatabaseState, Student } from './types';
 import {
+  getLastSavedBackupMeta,
+  LastBackupMeta,
+  listSavedBackupFiles,
+  openBackupFileFromSameLocation,
   parseBackupFileText,
+  readSavedBackupFileText,
   saveBackupToDocumentsFolder,
   saveBackupWithLocationPicker,
+  SavedAndroidBackupFile,
 } from './utils/backup';
 import { parseStudentRows, readStudentRowsFromFile } from './utils/excelImport';
 import {
@@ -48,7 +56,9 @@ import {
   jalaliToMillis,
   normalizeDigits,
   normalizePersianText,
+  pad2,
   persianDate,
+  toPersianDigits,
 } from './utils/persian';
 import { ModalDialog } from './components/CommonUI';
 import { DateField, JalaliDatePickerDialog } from './components/JalaliDatePicker';
@@ -120,6 +130,10 @@ export function App() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [showAboutDialog, setShowAboutDialog] = useState(false);
   const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [restoreLoadingList, setRestoreLoadingList] = useState(false);
+  const [savedBackupFiles, setSavedBackupFiles] = useState<SavedAndroidBackupFile[]>([]);
+  const [lastBackupMeta, setLastBackupMeta] = useState<LastBackupMeta | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showWeekdayPicker, setShowWeekdayPicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
@@ -423,7 +437,7 @@ export function App() {
       return;
     }
     if (showRestoreConfirm) {
-      setShowRestoreConfirm(false);
+      if (!restoreBusy) setShowRestoreConfirm(false);
       return;
     }
     if (showExcelCoursePick) {
@@ -544,6 +558,76 @@ export function App() {
     }
   };
 
+  const applyBackupText = (text: string) => {
+    const { state, summary } = parseBackupFileText(text);
+    setDb(state);
+    setAttendanceDirty(false);
+    setNavOrigin('home');
+    setPage('home');
+    setSelectedCourseId(0);
+    setActiveSessionId(null);
+    setMessage(summary);
+  };
+
+  const openRestoreDialog = async () => {
+    setLastBackupMeta(getLastSavedBackupMeta());
+    setShowRestoreConfirm(true);
+    if (Capacitor.isNativePlatform()) {
+      setRestoreLoadingList(true);
+      try {
+        const files = await listSavedBackupFiles();
+        setSavedBackupFiles(files);
+      } catch {
+        setSavedBackupFiles([]);
+      } finally {
+        setRestoreLoadingList(false);
+      }
+    } else {
+      setSavedBackupFiles([]);
+    }
+  };
+
+  const handleRestoreFromAndroidFile = async (file: SavedAndroidBackupFile) => {
+    setRestoreBusy(true);
+    try {
+      const text = await readSavedBackupFileText(file);
+      setShowRestoreConfirm(false);
+      applyBackupText(text);
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : '';
+      setShowRestoreConfirm(false);
+      setMessage(`بازیابی ناموفق بود و داده‌های فعلی تغییری نکردند: ${errMsg}`);
+    } finally {
+      setRestoreBusy(false);
+    }
+  };
+
+  const handleWebOrExternalRestoreBrowse = async () => {
+    if (!Capacitor.isNativePlatform()) {
+      setRestoreBusy(true);
+      try {
+        const res = await openBackupFileFromSameLocation();
+        if (res.status === 'picked') {
+          setShowRestoreConfirm(false);
+          applyBackupText(res.text);
+          return;
+        }
+        if (res.status === 'cancelled') {
+          return;
+        }
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : '';
+        setShowRestoreConfirm(false);
+        setMessage(`بازیابی ناموفق بود و داده‌های فعلی تغییری نکردند: ${errMsg}`);
+        return;
+      } finally {
+        setRestoreBusy(false);
+      }
+    }
+    setShowRestoreConfirm(false);
+    backupInputRef.current?.click();
+  };
+
   const handleBackupImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -551,14 +635,7 @@ export function App() {
 
     try {
       const text = await file.text();
-      const { state, summary } = parseBackupFileText(text);
-      setDb(state);
-      setAttendanceDirty(false);
-      setNavOrigin('home');
-      setPage('home');
-      setSelectedCourseId(0);
-      setActiveSessionId(null);
-      setMessage(summary);
+      applyBackupText(text);
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : '';
       setMessage(`بازیابی ناموفق بود و داده‌های فعلی تغییری نکردند: ${errMsg}`);
@@ -615,7 +692,7 @@ export function App() {
                         type="button"
                         onClick={() => {
                           setMenuOpen(false);
-                          setShowRestoreConfirm(true);
+                          void openRestoreDialog();
                         }}
                         className="w-full text-right px-4 py-2.5 text-[14px] hover:bg-[#F5F6F8] cursor-pointer"
                       >
@@ -1770,37 +1847,134 @@ export function App() {
           </div>
         </ModalDialog>
 
-        {/* Dialog: Restore Backup Confirmation */}
+        {/* Dialog: Restore Backup Confirmation & Same-Folder Picker */}
         <ModalDialog
           open={showRestoreConfirm}
-          onClose={() => setShowRestoreConfirm(false)}
+          onClose={() => {
+            if (!restoreBusy) setShowRestoreConfirm(false);
+          }}
           title="بازیابی از پشتیبان"
           actions={
             <>
               <button
                 type="button"
+                disabled={restoreBusy}
                 onClick={() => setShowRestoreConfirm(false)}
-                className="px-4 py-2 rounded-xl text-[14px] font-medium text-gray-600 hover:bg-black/5 cursor-pointer"
+                className="px-4 py-2 rounded-xl text-[14px] font-medium text-gray-600 hover:bg-black/5 cursor-pointer disabled:opacity-50"
               >
                 انصراف
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setShowRestoreConfirm(false);
-                  backupInputRef.current?.click();
-                }}
-                className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#1E7E52] hover:bg-[#DFF3EA] cursor-pointer"
+                disabled={restoreBusy}
+                onClick={() => void handleWebOrExternalRestoreBrowse()}
+                className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#1E7E52] hover:bg-[#DFF3EA] cursor-pointer disabled:opacity-50"
               >
-                انتخاب فایل پشتیبان
+                {Capacitor.isNativePlatform()
+                  ? 'انتخاب از سایر پوشه‌ها'
+                  : 'انتخاب فایل پشتیبان'}
               </button>
             </>
           }
         >
-          <p className="text-gray-700 leading-relaxed">
-            همه‌ی کلاس‌ها، دانشجویان و حضور و غیاب‌های فعلی با محتوای فایل پشتیبان جایگزین
-            می‌شوند. پیشنهاد می‌شود ابتدا از داده‌های فعلی پشتیبان بگیرید. ادامه می‌دهید؟
-          </p>
+          <div className="flex flex-col gap-3">
+            <p className="text-[13.5px] text-gray-700 leading-relaxed">
+              همه‌ی کلاس‌ها، دانشجویان و حضور و غیاب‌های فعلی با محتوای فایل پشتیبان جایگزین
+              می‌شوند. پیشنهاد می‌شود ابتدا از داده‌های فعلی پشتیبان بگیرید.
+            </p>
+
+            {Capacitor.isNativePlatform() ? (
+              <div className="rounded-2xl bg-[#F5F6F8] border border-gray-200/80 p-3 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2 text-[12.5px] font-semibold text-[#1D2B4F]">
+                  <span className="flex items-center gap-1.5">
+                    <FolderOpen className="w-4 h-4 text-[#1E7E52] shrink-0" />
+                    <span>فایل‌های پشتیبان در محل ذخیره</span>
+                  </span>
+                  <span dir="ltr" className="text-[11px] font-normal text-gray-500">
+                    {lastBackupMeta?.locationType === 'EXTERNAL'
+                      ? 'Hozorban'
+                      : 'Documents/Hozorban'}
+                  </span>
+                </div>
+
+                {restoreLoadingList ? (
+                  <p className="text-[12.5px] text-gray-500 py-3 text-center">
+                    در حال خواندن پوشه پشتیبان...
+                  </p>
+                ) : savedBackupFiles.length > 0 ? (
+                  <div className="max-h-52 overflow-y-auto flex flex-col gap-2">
+                    {savedBackupFiles.map((file) => {
+                      const d = file.mtime > 0 ? new Date(file.mtime) : null;
+                      const timeLabel = d
+                        ? `${persianDate(file.mtime)} - ${toPersianDigits(pad2(d.getHours()))}:${toPersianDigits(pad2(d.getMinutes()))}`
+                        : '';
+                      const sizeKb =
+                        file.size > 0
+                          ? `${toPersianDigits(Math.max(1, Math.round(file.size / 1024)))} کیلوبایت`
+                          : '';
+                      const isLatest = lastBackupMeta?.filename === file.name;
+                      return (
+                        <button
+                          key={`${file.directory}:${file.path}`}
+                          type="button"
+                          disabled={restoreBusy}
+                          onClick={() => void handleRestoreFromAndroidFile(file)}
+                          className="w-full text-right rounded-xl bg-white hover:bg-[#EAF7F0] border border-gray-200 hover:border-[#1E7E52]/40 px-3 py-2.5 transition cursor-pointer disabled:opacity-50 flex items-center justify-between gap-2"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <FileText className="w-4 h-4 text-[#1E7E52] shrink-0" />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  dir="ltr"
+                                  className="text-[12.5px] font-semibold text-[#1D2228] truncate"
+                                >
+                                  {file.name}
+                                </span>
+                                {isLatest && (
+                                  <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#EAF7F0] text-[#1E7E52]">
+                                    آخرین
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-gray-500 mt-0.5 flex flex-wrap items-center gap-x-2">
+                                {timeLabel && <span>{timeLabel}</span>}
+                                {sizeKb && <span>{sizeKb}</span>}
+                                <span dir="ltr" className="text-[10.5px] text-gray-400">
+                                  {file.folderLabel}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          <span className="text-[12px] font-semibold text-[#1E7E52] shrink-0">
+                            بازیابی
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-[12px] text-gray-500 leading-relaxed py-1">
+                    فایل پشتیبانی در پوشه{' '}
+                    <span dir="ltr" className="font-medium text-gray-700">
+                      Documents/Hozorban
+                    </span>{' '}
+                    پیدا نشد. می‌توانید از گزینه «انتخاب از سایر پوشه‌ها» استفاده کنید.
+                  </p>
+                )}
+              </div>
+            ) : (
+              lastBackupMeta && (
+                <div className="rounded-xl bg-[#F5F6F8] px-3 py-2 text-[12px] text-gray-600 border border-gray-200/70">
+                  آخرین محل ذخیره‌سازی پشتیبان: {lastBackupMeta.folderLabel} (
+                  <span dir="ltr" className="font-medium text-gray-800">
+                    {lastBackupMeta.filename}
+                  </span>
+                  )
+                </div>
+              )
+            )}
+          </div>
         </ModalDialog>
 
         {/* Dialog: Unsaved Attendance Exit */}
