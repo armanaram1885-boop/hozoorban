@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeftRight,
   ArrowUpDown,
   Calendar,
   Check,
@@ -43,6 +44,7 @@ interface CourseAttendanceScreenProps {
   onImportExcelClick: () => void;
   onEditStudent: (student: Student) => void;
   onRemoveStudent: (student: Student) => void;
+  onSwapNamesOrder: () => void;
   onUpdateSession: (session: ClassSession) => void;
   onDeleteSession: (sessionId: number) => void;
   onChanged: () => void;
@@ -71,6 +73,7 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
   onImportExcelClick,
   onEditStudent,
   onRemoveStudent,
+  onSwapNamesOrder,
   onUpdateSession,
   onDeleteSession,
   onChanged,
@@ -89,6 +92,7 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
   const [showEditPicker, setShowEditPicker] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ClassSession | null>(null);
   const [removeStudentTarget, setRemoveStudentTarget] = useState<Student | null>(null);
+  const [showSwapConfirm, setShowSwapConfirm] = useState(false);
 
   useEffect(() => {
     const onCloseModal = (e: Event) => {
@@ -104,11 +108,14 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
       } else if (removeStudentTarget) {
         e.preventDefault();
         setRemoveStudentTarget(null);
+      } else if (showSwapConfirm) {
+        e.preventDefault();
+        setShowSwapConfirm(false);
       }
     };
     window.addEventListener('hozorban-close-modal', onCloseModal);
     return () => window.removeEventListener('hozorban-close-modal', onCloseModal);
-  }, [showEditPicker, editTarget, deleteTarget, removeStudentTarget]);
+  }, [showEditPicker, editTarget, deleteTarget, removeStudentTarget, showSwapConfirm]);
 
   useEffect(() => {
     if (!activeSession) {
@@ -236,275 +243,297 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
 
       {!course.isActive && (
         <div className="rounded-[16px] bg-[#FCE4EC] border border-[#E5738A]/50 px-3.5 py-2.5 text-[13px] text-[#C23B58]">
-          این درس غیرفعال است؛ برای ثبت جلسه‌ی جدید آن را از ویرایش درس فعال کنید.
+          این کلاس غیرفعال است؛ برای ثبت جلسه‌ی جدید آن را از ویرایش کلاس فعال کنید.
         </div>
       )}
 
-      {/* Session Summary Card */}
-      {activeSession ? (
-        <div className="rounded-[24px] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col gap-3.5">
-          {/* Card Header */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <Calendar className="w-4 h-4 text-gray-500 shrink-0" />
-              <span className="text-[14px] font-semibold text-[#1D2228] truncate">
-                {persianFullDate(activeSession.dateMillis)}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              {activeSession.id !== 0 && (
-                <>
-                  <button
-                    type="button"
-                    aria-label="ویرایش جلسه"
-                    onClick={() => {
-                      setEditTarget(activeSession);
-                      setEditDate(persianDate(activeSession.dateMillis));
-                      setEditNote(activeSession.note);
-                    }}
-                    className="p-1.5 rounded-full hover:bg-gray-100 text-gray-500 cursor-pointer"
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="حذف جلسه"
-                    onClick={() => setDeleteTarget(activeSession)}
-                    className="p-1.5 rounded-full hover:bg-[#FCE4EC] text-[#C23B58] cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </>
-              )}
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#DCF3E7] text-[#1E7E52] text-[13px] font-semibold">
-                <span className="w-2 h-2 rounded-full bg-[#2FA06A]" />
-                <span>جلسه {toPersianDigits(activeSession.sessionNumber)}</span>
-              </span>
-            </div>
-          </div>
-
-          {activeSession.note.trim() && (
-            <p className="text-[12.5px] text-gray-500 bg-[#F5F6F8] rounded-xl px-3 py-1.5">
-              {activeSession.note}
-            </p>
-          )}
-
-          {/* Middle Row: Stats & Donut Ring */}
-          <div className="flex items-center justify-between gap-4 py-1">
-            <div className="flex flex-col gap-1">
-              <span className="text-[13px] text-gray-500">مجموع نرخ حضور این جلسه</span>
-              <span className="text-[24px] font-bold text-[#1E7E52]">
-                {students.length === 0
-                  ? 'بدون دانشجو'
-                  : `${toPersianDigits(attendancePercent)}٪ حاضر`}
-              </span>
-              <span className="text-[13px] text-gray-500">
-                {students.length === 0
-                  ? 'ابتدا دانشجو اضافه کنید'
-                  : `${toPersianDigits(present + late)} دانشجو از ${toPersianDigits(students.length)} نفر`}
-              </span>
-            </div>
-            <CircularProgress
-              percent={attendancePercent}
-              size={84}
-              strokeWidth={10}
-              color="#2FA06A"
-              trackColor="#E5E7EB"
-              hideLabel
-            />
-          </div>
-
-          {/* 3 Clean Summary Tiles (no awkward zero) */}
-          <div className="grid grid-cols-3 gap-2.5">
-            <div
-              className={`rounded-[16px] border py-2.5 px-2 flex flex-col items-center justify-center gap-1 min-h-[68px] transition-colors ${
-                present > 0
-                  ? 'bg-[#EDF8F2] border-[#B6E2CA] text-[#1E7E52]'
-                  : 'bg-[#F6F7F9] border-gray-200/80 text-gray-400'
-              }`}
-            >
-              <div className="flex items-center gap-1 text-[11.5px] font-semibold">
-                <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.6} />
-                <span>حاضرین</span>
-              </div>
-              {present > 0 ? (
-                <div className="flex items-baseline gap-1">
-                  <span className="text-[19px] font-extrabold leading-none">
-                    {toPersianDigits(present)}
-                  </span>
-                  <span className="text-[11.5px] font-medium opacity-80">نفر</span>
-                </div>
-              ) : (
-                <span className="text-[13.5px] font-semibold">ندارد</span>
-              )}
-            </div>
-
-            <div
-              className={`rounded-[16px] border py-2.5 px-2 flex flex-col items-center justify-center gap-1 min-h-[68px] transition-colors ${
-                absent > 0
-                  ? 'bg-[#FDF1F4] border-[#F2C2CE] text-[#C23B58]'
-                  : 'bg-[#F6F7F9] border-gray-200/80 text-gray-400'
-              }`}
-            >
-              <div className="flex items-center gap-1 text-[11.5px] font-semibold">
-                <X className="w-3.5 h-3.5 shrink-0" strokeWidth={2.6} />
-                <span>غایبین</span>
-              </div>
-              {absent > 0 ? (
-                <div className="flex items-baseline gap-1">
-                  <span className="text-[19px] font-extrabold leading-none">
-                    {toPersianDigits(absent)}
-                  </span>
-                  <span className="text-[11.5px] font-medium opacity-80">نفر</span>
-                </div>
-              ) : (
-                <span className="text-[13.5px] font-semibold">ندارد</span>
-              )}
-            </div>
-
-            <div
-              className={`rounded-[16px] border py-2.5 px-2 flex flex-col items-center justify-center gap-1 min-h-[68px] transition-colors ${
-                late > 0
-                  ? 'bg-[#FEF7EC] border-[#F0D3A5] text-[#B8741E]'
-                  : 'bg-[#F6F7F9] border-gray-200/80 text-gray-400'
-              }`}
-            >
-              <div className="flex items-center gap-1 text-[11.5px] font-semibold">
-                <Clock className="w-3.5 h-3.5 shrink-0" strokeWidth={2.4} />
-                <span>تأخیر</span>
-              </div>
-              {late > 0 ? (
-                <div className="flex items-baseline gap-1">
-                  <span className="text-[19px] font-extrabold leading-none">
-                    {toPersianDigits(late)}
-                  </span>
-                  <span className="text-[11.5px] font-medium opacity-80">نفر</span>
-                </div>
-              ) : (
-                <span className="text-[13.5px] font-semibold">ندارد</span>
-              )}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-[24px] bg-white p-5 shadow-[0_2px_10px_rgba(15,23,42,0.04)] text-center flex flex-col items-center gap-2">
-          <p className="font-bold text-[15px] text-[#1D2228]">هنوز جلسه‌ای ثبت نشده است</p>
-          <p className="text-[13px] text-gray-500">
-            برای شروع حضور و غیاب، دکمه‌ی «+ جلسه جدید» در بالا را بزنید.
+      {/* When no session is selected, show clean empty state matching prompt */}
+      {!activeSession ? (
+        <div className="flex-1 flex flex-col items-center justify-center px-4 py-8 text-center gap-5">
+          <p className="text-[16px] font-medium text-[#1D2228] leading-relaxed max-w-[300px]">
+            {students.length === 0
+              ? 'هنوز دانشجویی در این کلاس ثبت نشده است. ابتدا دانشجویان را اضافه کنید.'
+              : 'ابتدا یک جلسه جدید تعریف یا جلسات قبلی را انتخاب نمایید.'}
           </p>
-        </div>
-      )}
 
-      {/* Student List Header */}
-      <div className="flex items-center justify-between gap-2 pt-1">
-        <h3 className="font-bold text-[16px] text-[#1D2228]">لیست دانشجویان:</h3>
-        <div className="flex items-center gap-2">
+          {/* Clean vector attendance checklist illustration */}
+          <svg
+            viewBox="0 0 220 150"
+            className="w-[210px] h-[144px] select-none"
+            aria-hidden="true"
+          >
+            {/* Checklist rows */}
+            <circle cx="28" cy="40" r="10" fill="none" stroke="#6D63FF" strokeWidth="1.8" />
+            <path d="M23 40 l4 4 l7 -8" fill="none" stroke="#6D63FF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <rect x="48" y="32" width="66" height="14" rx="7" fill="#6D63FF" />
+
+            <circle cx="28" cy="74" r="7" fill="#D5DCE8" />
+            <rect x="48" y="67" width="66" height="14" rx="7" fill="#D5DCE8" />
+
+            <circle cx="28" cy="108" r="10" fill="none" stroke="#6D63FF" strokeWidth="1.8" />
+            <path d="M23 108 l4 4 l7 -8" fill="none" stroke="#6D63FF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <rect x="48" y="100" width="66" height="14" rx="7" fill="#6D63FF" />
+
+            {/* Stylized person */}
+            <ellipse cx="164" cy="36" rx="18" ry="17" fill="#181926" />
+            <circle cx="158" cy="42" r="14" fill="#F29EB0" />
+            <path
+              d="M126 138 C126 95, 138 66, 162 66 C186 66, 198 92, 198 138 Z"
+              fill="#ECEFF4"
+            />
+            <rect x="128" y="76" width="38" height="18" rx="9" fill="#F29EB0" />
+          </svg>
+
           <button
             type="button"
             onClick={onImportExcelClick}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-gray-200 text-[#1E7E52] text-[12px] font-medium hover:bg-[#F8FBF9] cursor-pointer transition"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-gray-200 text-[#1E7E52] text-[13px] font-semibold hover:bg-[#F8FBF9] shadow-xs cursor-pointer transition"
           >
-            <Upload className="w-3.5 h-3.5" />
-            <span>ورود Excel / RTF</span>
+            <Upload className="w-4 h-4" />
+            <span>ورود دانشجویان از اکسل</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setSortAsc((s) => !s)}
-            className="inline-flex items-center gap-1 text-[12.5px] text-gray-600 hover:text-[#1D2228] cursor-pointer"
-          >
-            <ArrowUpDown className="w-3.5 h-3.5" />
-            <span>نام ({sortAsc ? 'صعودی' : 'نزولی'})</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Students List */}
-      {students.length === 0 ? (
-        <div className="rounded-[22px] bg-white p-6">
-          <EmptyState
-            title="هنوز دانشجویی در این درس ثبت نشده است"
-            subtitle="با دکمه‌ی «+ دانشجو جدید» یا «ورود Excel / RTF» دانشجو اضافه کنید."
-          />
         </div>
       ) : (
-        <div className="flex flex-col gap-2.5">
-          {sortedStudents.map((student, idx) => {
-            const status: AttendanceStatus = statuses[student.id] ?? 'PRESENT';
-            const absenceType: AbsenceType = absenceTypes[student.id] ?? 'UNEXCUSED';
-            const noteVal = notes[student.id] ?? '';
-            const showNoteInput = Boolean(expandedNotes[student.id] || noteVal.trim().length > 0);
-            const isAltRow = idx % 2 === 1;
+        <>
+          {/* Session Summary Card */}
+          <div className="rounded-[24px] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col gap-3.5">
+            {/* Card Header */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Calendar className="w-4 h-4 text-gray-500 shrink-0" />
+                <span className="text-[14px] font-semibold text-[#1D2228] truncate">
+                  {persianFullDate(activeSession.dateMillis)}
+                </span>
+              </div>
 
-            const statusBadge =
-              status === 'PRESENT'
-                ? { label: 'حاضر', bg: '#DFF3EA', color: '#1E7E52' }
-                : status === 'ABSENT'
-                  ? { label: 'غایب', bg: '#FCE4EC', color: '#C23B58' }
-                  : { label: 'تأخیر', bg: '#FDF0DD', color: '#B8741E' };
-
-            return (
-              <div
-                key={student.id}
-                className={`rounded-[22px] p-3.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] flex flex-col gap-3 border transition-colors ${
-                  isAltRow
-                    ? 'bg-[#EAEEF4] border-[#D7DFE9]'
-                    : 'bg-white border-gray-100'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div
-                    className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold text-[17px] shrink-0"
-                    style={{
-                      background: 'linear-gradient(135deg, #276E5A 0%, #83445B 100%)',
-                    }}
-                  >
-                    {student.fullName.charAt(0) || '؟'}
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <p className="font-bold text-[17px] text-[#1D2228] truncate">
-                      {student.fullName}
-                    </p>
-                    <p className="text-[13px] text-gray-500">
-                      {toPersianDigits(student.studentNumber)}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    {activeSession && (
-                      <span
-                        className="px-3 py-1.5 rounded-[12px] text-[13px] font-semibold border shrink-0"
-                        style={{
-                          backgroundColor: statusBadge.bg,
-                          color: statusBadge.color,
-                          borderColor: `${statusBadge.color}33`,
-                        }}
-                      >
-                        {statusBadge.label}
-                      </span>
-                    )}
+              <div className="flex items-center gap-1.5 shrink-0">
+                {activeSession.id !== 0 && (
+                  <>
                     <button
                       type="button"
-                      aria-label="ویرایش دانشجو"
-                      onClick={() => onEditStudent(student)}
-                      className="p-1.5 rounded-full hover:bg-black/5 text-gray-500 hover:text-[#1D2228] cursor-pointer transition"
+                      aria-label="ویرایش جلسه"
+                      onClick={() => {
+                        setEditTarget(activeSession);
+                        setEditDate(persianDate(activeSession.dateMillis));
+                        setEditNote(activeSession.note);
+                      }}
+                      className="p-1.5 rounded-full hover:bg-gray-100 text-gray-500 cursor-pointer"
                     >
                       <Pencil className="w-4 h-4" />
                     </button>
                     <button
                       type="button"
-                      aria-label="حذف دانشجو از کلاس"
-                      onClick={() => setRemoveStudentTarget(student)}
-                      className="p-1.5 rounded-full hover:bg-[#FCE4EC] text-gray-400 hover:text-[#C23B58] cursor-pointer transition"
+                      aria-label="حذف جلسه"
+                      onClick={() => setDeleteTarget(activeSession)}
+                      className="p-1.5 rounded-full hover:bg-[#FCE4EC] text-[#C23B58] cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
-                  </div>
-                </div>
+                  </>
+                )}
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#DCF3E7] text-[#1E7E52] text-[13px] font-semibold">
+                  <span className="w-2 h-2 rounded-full bg-[#2FA06A]" />
+                  <span>جلسه {toPersianDigits(activeSession.sessionNumber)}</span>
+                </span>
+              </div>
+            </div>
 
-                {activeSession && (
-                  <>
+            {activeSession.note.trim() && (
+              <p className="text-[12.5px] text-gray-500 bg-[#F5F6F8] rounded-xl px-3 py-1.5">
+                {activeSession.note}
+              </p>
+            )}
+
+            {/* Middle Row: Stats & Donut Ring */}
+            <div className="flex items-center justify-between gap-4 py-1">
+              <div className="flex flex-col gap-1">
+                <span className="text-[13px] text-gray-500">مجموع نرخ حضور این جلسه</span>
+                <span className="text-[24px] font-bold text-[#1E7E52]">
+                  {students.length === 0
+                    ? 'بدون دانشجو'
+                    : `${toPersianDigits(attendancePercent)}٪ حاضر`}
+                </span>
+                <span className="text-[13px] text-gray-500">
+                  {students.length === 0
+                    ? 'ابتدا دانشجو اضافه کنید'
+                    : `${toPersianDigits(present + late)} دانشجو از ${toPersianDigits(students.length)} نفر`}
+                </span>
+              </div>
+              <CircularProgress
+                percent={attendancePercent}
+                size={84}
+                strokeWidth={10}
+                color="#2FA06A"
+                trackColor="#E5E7EB"
+                hideLabel
+              />
+            </div>
+
+            {/* 3 Clean Summary Tiles */}
+            <div className="grid grid-cols-3 gap-2.5">
+              <div
+                className={`rounded-[16px] border py-2.5 px-2 flex flex-col items-center justify-center gap-1 min-h-[68px] transition-colors ${
+                  present > 0
+                    ? 'bg-[#EDF8F2] border-[#B6E2CA] text-[#1E7E52]'
+                    : 'bg-[#F6F7F9] border-gray-200/80 text-gray-400'
+                }`}
+              >
+                <div className="flex items-center gap-1 text-[11.5px] font-semibold">
+                  <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.6} />
+                  <span>حاضرین</span>
+                </div>
+                {present > 0 ? (
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-[19px] font-extrabold leading-none">
+                      {toPersianDigits(present)}
+                    </span>
+                    <span className="text-[11.5px] font-medium opacity-80">نفر</span>
+                  </div>
+                ) : (
+                  <span className="text-[13.5px] font-semibold">ندارد</span>
+                )}
+              </div>
+
+              <div
+                className={`rounded-[16px] border py-2.5 px-2 flex flex-col items-center justify-center gap-1 min-h-[68px] transition-colors ${
+                  absent > 0
+                    ? 'bg-[#FDF1F4] border-[#F2C2CE] text-[#C23B58]'
+                    : 'bg-[#F6F7F9] border-gray-200/80 text-gray-400'
+                }`}
+              >
+                <div className="flex items-center gap-1 text-[11.5px] font-semibold">
+                  <X className="w-3.5 h-3.5 shrink-0" strokeWidth={2.6} />
+                  <span>غایبین</span>
+                </div>
+                {absent > 0 ? (
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-[19px] font-extrabold leading-none">
+                      {toPersianDigits(absent)}
+                    </span>
+                    <span className="text-[11.5px] font-medium opacity-80">نفر</span>
+                  </div>
+                ) : (
+                  <span className="text-[13.5px] font-semibold">ندارد</span>
+                )}
+              </div>
+
+              <div
+                className={`rounded-[16px] border py-2.5 px-2 flex flex-col items-center justify-center gap-1 min-h-[68px] transition-colors ${
+                  late > 0
+                    ? 'bg-[#FEF7EC] border-[#F0D3A5] text-[#B8741E]'
+                    : 'bg-[#F6F7F9] border-gray-200/80 text-gray-400'
+                }`}
+              >
+                <div className="flex items-center gap-1 text-[11.5px] font-semibold">
+                  <Clock className="w-3.5 h-3.5 shrink-0" strokeWidth={2.4} />
+                  <span>تأخیر</span>
+                </div>
+                {late > 0 ? (
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-[19px] font-extrabold leading-none">
+                      {toPersianDigits(late)}
+                    </span>
+                    <span className="text-[11.5px] font-medium opacity-80">نفر</span>
+                  </div>
+                ) : (
+                  <span className="text-[13.5px] font-semibold">ندارد</span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Student List Header */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <h3 className="font-bold text-[16px] text-[#1D2228]">لیست دانشجویان:</h3>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {students.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowSwapConfirm(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-gray-200 text-[#3955B2] text-[12px] font-medium hover:bg-[#F4F7FF] cursor-pointer transition"
+                  title="جابجایی نام و نام خانوادگی همه دانشجویان کلاس"
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                  <span>جابجایی نام/فامیل</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onImportExcelClick}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-gray-200 text-[#1E7E52] text-[12px] font-medium hover:bg-[#F8FBF9] cursor-pointer transition"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>ورود از اکسل</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSortAsc((s) => !s)}
+                className="inline-flex items-center gap-1 text-[12.5px] text-gray-600 hover:text-[#1D2228] cursor-pointer px-1"
+              >
+                <ArrowUpDown className="w-3.5 h-3.5" />
+                <span>نام ({sortAsc ? 'صعودی' : 'نزولی'})</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Students List */}
+          {students.length === 0 ? (
+            <div className="rounded-[22px] bg-white p-6">
+              <EmptyState
+                title="هنوز دانشجویی در این کلاس ثبت نشده است"
+                subtitle="با دکمه‌ی «+ دانشجو جدید» یا «ورود از اکسل» دانشجو اضافه کنید."
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2.5">
+              {sortedStudents.map((student, idx) => {
+                const status: AttendanceStatus = statuses[student.id] ?? 'PRESENT';
+                const absenceType: AbsenceType = absenceTypes[student.id] ?? 'UNEXCUSED';
+                const noteVal = notes[student.id] ?? '';
+                const showNoteInput = Boolean(
+                  expandedNotes[student.id] || noteVal.trim().length > 0,
+                );
+                const isAltRow = idx % 2 === 1;
+
+                return (
+                  <div
+                    key={student.id}
+                    className={`rounded-[22px] p-3.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] flex flex-col gap-3 border transition-colors ${
+                      isAltRow
+                        ? 'bg-[#EAEEF4] border-[#D7DFE9]'
+                        : 'bg-white border-gray-100'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1 min-w-0">
+                        <p className="font-bold text-[16.5px] text-[#1D2228] leading-snug">
+                          {student.fullName}
+                        </p>
+                        <p className="text-[12.5px] text-gray-500 mt-0.5">
+                          {toPersianDigits(student.studentNumber)}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          aria-label="ویرایش دانشجو"
+                          onClick={() => onEditStudent(student)}
+                          className="p-1.5 rounded-full hover:bg-black/5 text-gray-500 hover:text-[#1D2228] cursor-pointer transition"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="حذف دانشجو از کلاس"
+                          onClick={() => setRemoveStudentTarget(student)}
+                          className="p-1.5 rounded-full hover:bg-[#FCE4EC] text-gray-400 hover:text-[#C23B58] cursor-pointer transition"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
                     <div className="flex items-center gap-1.5">
                       {(
                         [
@@ -514,6 +543,12 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                         ] as const
                       ).map(([key, label]) => {
                         const selected = status === key;
+                        const selectedCls =
+                          key === 'PRESENT'
+                            ? 'bg-[#DCF3E7] border-[#2FA06A] text-[#1E7E52] font-semibold'
+                            : key === 'ABSENT'
+                              ? 'bg-[#FDE8EC] border-[#C23B58] text-[#C23B58] font-semibold'
+                              : 'bg-[#FDF0DD] border-[#D9822B] text-[#B8741E] font-semibold';
                         return (
                           <button
                             key={key}
@@ -522,10 +557,10 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                               setStatuses((prev) => ({ ...prev, [student.id]: key }));
                               onChanged();
                             }}
-                            className={`flex-1 h-[36px] rounded-[11px] text-[12.5px] font-medium border transition cursor-pointer ${
+                            className={`flex-1 h-[36px] rounded-[11px] text-[12.5px] border transition cursor-pointer ${
                               selected
-                                ? 'bg-[#DCE4FF] border-[#7E96E8] text-[#1D2B4F] font-semibold'
-                                : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+                                ? selectedCls
+                                : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50 font-medium'
                             }`}
                           >
                             {label}
@@ -566,7 +601,9 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                           }}
                           className="text-[13px] font-semibold text-[#C23B58] hover:underline cursor-pointer"
                         >
-                          {absenceType === 'EXCUSED' ? 'موجه (تغییر به غیرموجه)' : 'غیرموجه (تغییر به موجه)'}
+                          {absenceType === 'EXCUSED'
+                            ? 'موجه (تغییر به غیرموجه)'
+                            : 'غیرموجه (تغییر به موجه)'}
                         </button>
                       </div>
                     )}
@@ -584,12 +621,12 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                         className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-[#F9FAFB] text-[13px] focus:outline-none focus:border-[#2FA06A]"
                       />
                     )}
-                  </>
-                )}
-              </div>
-            );
-          })}
-        </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
 
       {/* Floating Bottom Action Bar: + دانشجو جدید & ثبت نهایی */}
@@ -743,6 +780,38 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
         <p className="text-gray-700 leading-relaxed">
           «{removeStudentTarget?.fullName}» از این کلاس و حضور و غیاب‌های ثبت‌شده‌اش در همین کلاس
           حذف شود؟
+        </p>
+      </ModalDialog>
+
+      {/* Swap Names Order Confirmation Dialog */}
+      <ModalDialog
+        open={showSwapConfirm}
+        onClose={() => setShowSwapConfirm(false)}
+        title="تغییر ترتیب نام و نام خانوادگی"
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setShowSwapConfirm(false)}
+              className="px-4 py-2 rounded-xl text-[14px] font-medium text-gray-600 hover:bg-black/5 cursor-pointer"
+            >
+              انصراف
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onSwapNamesOrder();
+                setShowSwapConfirm(false);
+              }}
+              className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#3955B2] hover:bg-[#DCE4FF]/60 cursor-pointer"
+            >
+              اعمال برای همه
+            </button>
+          </>
+        }
+      >
+        <p className="text-gray-700 leading-relaxed">
+          ترتیب نمایش نام همه‌ی دانشجویان این کلاس (مثلاً «علی رضایی» به «رضایی علی») جابجا شود؟
         </p>
       </ModalDialog>
     </div>

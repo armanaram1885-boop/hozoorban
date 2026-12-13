@@ -14,6 +14,8 @@ export interface Course {
 export interface Student {
   id: number;
   studentNumber: string;
+  firstName?: string;
+  lastName?: string;
   fullName: string;
   phone: string;
 }
@@ -61,5 +63,6 @@ export interface HozorbanDatabaseState {
 export interface BackupPayload extends HozorbanDatabaseState {
   format: string;
   version: number;
+  nameOrderVersion?: number;
   exportedAt: number;
 }

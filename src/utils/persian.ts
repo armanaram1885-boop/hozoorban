@@ -216,3 +216,26 @@ export function persianDayMonth(millis: number): { day: string; month: string } 
   };
 }
 
+export function formatCourseSchedule(
+  course: { weekday?: string; classTime?: string } | null | undefined,
+): string {
+  if (!course) return '';
+  const day = normalizePersianText(course.weekday ?? '');
+  const time = normalizePersianText(course.classTime ?? '');
+  if (day && time) {
+    return `${day} ساعت ${toPersianDigits(time)}`;
+  }
+  if (time) {
+    return `ساعت ${toPersianDigits(time)}`;
+  }
+  return day;
+}
+
+export function formatCourseWithSchedule(
+  course: { title: string; weekday?: string; classTime?: string } | null | undefined,
+): string {
+  if (!course) return 'حضوربان';
+  const sched = formatCourseSchedule(course);
+  return sched ? `${course.title} (${sched})` : course.title;
+}
+

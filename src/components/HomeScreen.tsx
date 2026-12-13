@@ -121,8 +121,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {courses.length === 0 ? (
         <div className="flex-1 flex items-center justify-center rounded-[24px] bg-white p-6 shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
           <EmptyState
-            title="هنوز درسی ثبت نشده است"
-            subtitle="برای شروع، دکمه‌ی «+ درس جدید» را لمس کنید."
+            title="هنوز کلاسی ثبت نشده است"
+            subtitle="برای شروع، دکمه‌ی «+ کلاس جدید» را لمس کنید."
           />
         </div>
       ) : (
@@ -138,7 +138,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             const subtitle =
               schedule ||
               course.description.trim() ||
-              (course.isActive ? 'برای ثبت حضور لمس کنید' : 'درس غیرفعال');
+              (course.isActive ? 'برای ثبت حضور لمس کنید' : 'کلاس غیرفعال');
 
             return (
               <div
@@ -186,7 +186,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       )}
 
-      {/* Floating + درس جدید button */}
+      {/* Floating + کلاس جدید button */}
       <div className="fixed bottom-[82px] z-20 pointer-events-none w-full max-w-[540px] left-1/2 -translate-x-1/2 px-4 flex justify-end">
         <button
           type="button"
@@ -194,7 +194,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           className="pointer-events-auto h-[52px] px-5 rounded-[18px] bg-[#DCE4FF] hover:bg-[#ced9ff] active:scale-[0.98] text-[#1D2B4F] font-semibold text-[15px] flex items-center gap-2 shadow-[0_6px_18px_rgba(30,45,90,0.18)] transition cursor-pointer"
         >
           <Plus className="w-5 h-5" />
-          <span>درس جدید</span>
+          <span>کلاس جدید</span>
         </button>
       </div>
     </div>

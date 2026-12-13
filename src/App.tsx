@@ -3,10 +3,14 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import {
   ArrowLeft,
+  ArrowLeftRight,
   BarChart2,
+  FolderDown,
   Home,
+  Info,
   MoreVertical,
   Pencil,
+  Share2,
   Trash2,
   Upload,
   Users,
@@ -27,14 +31,20 @@ import {
   removeStudentFromCourseState,
   saveDatabase,
   saveSessionAndAttendance,
+  swapCourseStudentsNameOrderState,
   updateCourseInState,
   updateSessionInState,
   updateStudentInState,
 } from './data/store';
 import { ClassSession, HozorbanDatabaseState, Student } from './types';
-import { downloadBackupFile, parseBackupFileText } from './utils/backup';
+import {
+  parseBackupFileText,
+  saveBackupToDocumentsFolder,
+  saveBackupWithLocationPicker,
+} from './utils/backup';
 import { parseStudentRows, readStudentRowsFromFile } from './utils/excelImport';
 import {
+  formatCourseWithSchedule,
   jalaliToMillis,
   normalizeDigits,
   normalizePersianText,
@@ -50,10 +60,11 @@ import {
 import { HomeScreen } from './components/HomeScreen';
 import { CourseAttendanceScreen } from './components/CourseAttendanceScreen';
 import { StudentsScreen } from './components/StudentsScreen';
+import { StudentDetailScreen } from './components/StudentDetailScreen';
 import { ReportsScreen } from './components/ReportsScreen';
 import { PWAInstallButton } from './components/PWAInstallButton';
 
-type Page = 'home' | 'course' | 'students' | 'reports';
+type Page = 'home' | 'course' | 'students' | 'student-detail' | 'reports';
 
 export function App() {
   const [db, setDb] = useState<HozorbanDatabaseState>(() => loadDatabase());
@@ -83,6 +94,7 @@ export function App() {
   const [page, setPage] = useState<Page>('home');
   const [navOrigin, setNavOrigin] = useState<'home' | 'course'>('home');
   const [selectedCourseId, setSelectedCourseId] = useState<number>(0);
+  const [detailStudentId, setDetailStudentId] = useState<number | null>(null);
   // null = no session selected; 0 = unsaved draft session; >0 = saved session id
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
   const [draftMillis, setDraftMillis] = useState<number>(0);
@@ -101,6 +113,10 @@ export function App() {
   const [showSessionDialog, setShowSessionDialog] = useState(false);
   const [showStudentDialog, setShowStudentDialog] = useState(false);
   const [showDeleteCourse, setShowDeleteCourse] = useState(false);
+  const [showDeleteDetailStudent, setShowDeleteDetailStudent] = useState(false);
+  const [showBackupDialog, setShowBackupDialog] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [showAboutDialog, setShowAboutDialog] = useState(false);
   const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showWeekdayPicker, setShowWeekdayPicker] = useState(false);
@@ -124,7 +140,8 @@ export function App() {
 
   const [editStudentTarget, setEditStudentTarget] = useState<Student | null>(null);
   const [editStudentNumber, setEditStudentNumber] = useState('');
-  const [editStudentFullName, setEditStudentFullName] = useState('');
+  const [editStudentLastName, setEditStudentLastName] = useState('');
+  const [editStudentFirstName, setEditStudentFirstName] = useState('');
   const [editStudentPhone, setEditStudentPhone] = useState('');
 
   const [message, setMessage] = useState('');
@@ -163,20 +180,41 @@ export function App() {
   const allReports = useMemo(() => getReportsForAllCourses(db), [db]);
 
   const studentCoursesMap = useMemo(() => {
-    const courseTitleById = new Map<number, string>();
-    db.courses.forEach((c) => courseTitleById.set(c.id, c.title));
+    const courseLabelById = new Map<number, string>();
+    db.courses.forEach((c) => courseLabelById.set(c.id, formatCourseWithSchedule(c)));
     const map: Record<number, string[]> = {};
     for (const ref of db.courseStudents) {
-      const title = courseTitleById.get(ref.courseId);
-      if (!title) continue;
+      const label = courseLabelById.get(ref.courseId);
+      if (!label) continue;
       if (!map[ref.studentId]) map[ref.studentId] = [];
-      map[ref.studentId].push(title);
+      map[ref.studentId].push(label);
     }
     return map;
   }, [db.courses, db.courseStudents]);
 
+  const detailStudent = useMemo(
+    () => db.students.find((s) => s.id === detailStudentId) ?? null,
+    [db.students, detailStudentId],
+  );
+
+  const detailEnrolledCourses = useMemo(() => {
+    if (!detailStudent) return [];
+    const enrolledIds = new Set(
+      db.courseStudents
+        .filter((ref) => ref.studentId === detailStudent.id)
+        .map((ref) => ref.courseId),
+    );
+    return courses.filter((c) => enrolledIds.has(c.id));
+  }, [detailStudent, db.courseStudents, courses]);
+
   useEffect(() => {
-    if (page !== 'home' && page !== 'students' && page !== 'reports' && !selectedCourse) {
+    if (
+      page !== 'home' &&
+      page !== 'students' &&
+      page !== 'student-detail' &&
+      page !== 'reports' &&
+      !selectedCourse
+    ) {
       setAttendanceDirty(false);
       setNavOrigin('home');
       setPage('home');
@@ -185,12 +223,20 @@ export function App() {
     }
   }, [page, selectedCourse]);
 
-  // Keep a valid session selected when sessions change
+  useEffect(() => {
+    if (page === 'student-detail' && !detailStudent) {
+      setPage('students');
+      setDetailStudentId(null);
+    }
+  }, [page, detailStudent]);
+
+  // Clear invalid activeSessionId if the session was deleted (never auto-select when null)
   useEffect(() => {
     if (!selectedCourse) return;
-    if (activeSessionId === 0) return;
-    if (activeSessionId !== null && sessions.some((s) => s.id === activeSessionId)) return;
-    setActiveSessionId(sessions[0]?.id ?? null);
+    if (activeSessionId === null || activeSessionId === 0) return;
+    if (!sessions.some((s) => s.id === activeSessionId)) {
+      setActiveSessionId(null);
+    }
   }, [selectedCourse, sessions, activeSessionId]);
 
   const nextSessionNumber = useMemo(
@@ -228,7 +274,10 @@ export function App() {
 
   const requestBack = () =>
     guarded(() => {
-      if (
+      if (page === 'student-detail') {
+        setDetailStudentId(null);
+        setPage('students');
+      } else if (
         (page === 'students' || page === 'reports') &&
         navOrigin === 'course' &&
         selectedCourse
@@ -243,9 +292,8 @@ export function App() {
     });
 
   const handleOpenCourse = (courseId: number) => {
-    const courseSessions = getSessionsForCourse(db, courseId);
     setSelectedCourseId(courseId);
-    setActiveSessionId(courseSessions[0]?.id ?? null);
+    setActiveSessionId(null);
     setAttendanceDirty(false);
     setNavOrigin('course');
     setPage('course');
@@ -254,7 +302,19 @@ export function App() {
   const openEditStudentDialog = (student: Student) => {
     setEditStudentTarget(student);
     setEditStudentNumber(student.studentNumber);
-    setEditStudentFullName(student.fullName);
+    if (student.lastName !== undefined || student.firstName !== undefined) {
+      setEditStudentLastName(student.lastName ?? '');
+      setEditStudentFirstName(student.firstName ?? '');
+    } else {
+      const parts = normalizePersianText(student.fullName).split(/\s+/).filter(Boolean);
+      if (parts.length >= 2) {
+        setEditStudentLastName(parts[0]);
+        setEditStudentFirstName(parts.slice(1).join(' '));
+      } else {
+        setEditStudentLastName(parts[0] ?? '');
+        setEditStudentFirstName('');
+      }
+    }
     setEditStudentPhone(student.phone);
   };
 
@@ -270,6 +330,9 @@ export function App() {
     showEditCourseDialog ||
     showCourseDialog ||
     showDeleteCourse ||
+    showDeleteDetailStudent ||
+    showBackupDialog ||
+    showAboutDialog ||
     showRestoreConfirm ||
     showExcelCoursePick ||
     bulkMenuOpen ||
@@ -318,6 +381,18 @@ export function App() {
     }
     if (showDeleteCourse) {
       setShowDeleteCourse(false);
+      return;
+    }
+    if (showDeleteDetailStudent) {
+      setShowDeleteDetailStudent(false);
+      return;
+    }
+    if (showBackupDialog) {
+      setShowBackupDialog(false);
+      return;
+    }
+    if (showAboutDialog) {
+      setShowAboutDialog(false);
       return;
     }
     if (showRestoreConfirm) {
@@ -408,11 +483,18 @@ export function App() {
       setDb((prev) => {
         let next = prev;
         for (const p of parsed) {
-          const res = addOrLinkStudentToCourse(next, targetCourse.id, {
-            studentNumber: p.number,
-            fullName: p.name,
-            phone: p.phone,
-          });
+          const res = addOrLinkStudentToCourse(
+            next,
+            targetCourse.id,
+            {
+              studentNumber: p.number,
+              firstName: p.firstName,
+              lastName: p.lastName,
+              fullName: p.name,
+              phone: p.phone,
+            },
+            { updateExisting: true },
+          );
           next = res.state;
           if (res.isNewStudent) added++;
           else existing++;
@@ -421,7 +503,7 @@ export function App() {
       });
 
       const parts = [
-        `${parsed.length} دانشجو به درس «${targetCourse.title}» اضافه شد`,
+        `${parsed.length} دانشجو به کلاس «${targetCourse.title}» اضافه شد`,
         ` (${added} جدید، ${existing} از قبل در برنامه موجود)`,
       ];
       if (skipped > 0) {
@@ -463,7 +545,7 @@ export function App() {
         <input
           ref={excelInputRef}
           type="file"
-          accept=".xlsx,.rtf,application/rtf,text/rtf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,*/*"
+          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,*/*"
           className="hidden"
           onChange={handleExcelFile}
         />
@@ -491,20 +573,12 @@ export function App() {
                 {menuOpen && (
                   <>
                     <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-                    <div className="absolute right-0 top-11 w-56 rounded-2xl bg-white text-[#20252B] shadow-xl py-1.5 z-50 border border-gray-100">
+                    <div className="absolute right-0 top-11 w-60 rounded-2xl bg-white text-[#20252B] shadow-xl py-1.5 z-50 border border-gray-100">
                       <button
                         type="button"
                         onClick={() => {
                           setMenuOpen(false);
-                          try {
-                            downloadBackupFile(db);
-                            setMessage(
-                              'فایل پشتیبان ذخیره شد. آن را در جای امنی (مثلاً فضای ابری) نگه دارید.',
-                            );
-                          } catch (err) {
-                            const msg = err instanceof Error ? err.message : '';
-                            setMessage(`پشتیبان‌گیری ناموفق بود: ${msg}`);
-                          }
+                          setShowBackupDialog(true);
                         }}
                         className="w-full text-right px-4 py-2.5 text-[14px] hover:bg-[#F5F6F8] cursor-pointer"
                       >
@@ -519,6 +593,18 @@ export function App() {
                         className="w-full text-right px-4 py-2.5 text-[14px] hover:bg-[#F5F6F8] cursor-pointer"
                       >
                         بازیابی از فایل پشتیبان
+                      </button>
+                      <div className="my-1 border-t border-gray-100" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setShowAboutDialog(true);
+                        }}
+                        className="w-full text-right px-4 py-2.5 text-[14px] text-[#1D2B4F] font-medium hover:bg-[#F5F6F8] cursor-pointer flex items-center gap-2"
+                      >
+                        <Info className="w-4 h-4 text-[#3955B2] shrink-0" />
+                        <span>درباره برنامه و سازنده</span>
                       </button>
                     </div>
                   </>
@@ -536,22 +622,43 @@ export function App() {
           ) : (
             <>
               <div className="flex items-center gap-1 min-w-0">
-                {selectedCourse && (
-                  <button
-                    type="button"
-                    aria-label="ویرایش درس"
-                    onClick={() => {
-                      setCourseName(selectedCourse.title);
-                      setCourseDescription(selectedCourse.description);
-                      setCourseWeekday(selectedCourse.weekday);
-                      setCourseTime(selectedCourse.classTime);
-                      setCourseActiveEdit(selectedCourse.isActive);
-                      setShowEditCourseDialog(true);
-                    }}
-                    className="p-2 rounded-full hover:bg-black/5 text-[#1D2228] cursor-pointer transition"
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
+                {page === 'student-detail' && detailStudent ? (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="حذف دانشجو"
+                      onClick={() => setShowDeleteDetailStudent(true)}
+                      className="p-2 rounded-full hover:bg-[#FCE4EC] text-[#C23B58] cursor-pointer transition"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="ویرایش دانشجو"
+                      onClick={() => openEditStudentDialog(detailStudent)}
+                      className="p-2 rounded-full hover:bg-black/5 text-[#1D2228] cursor-pointer transition"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                  </>
+                ) : (
+                  selectedCourse && (
+                    <button
+                      type="button"
+                      aria-label="ویرایش کلاس"
+                      onClick={() => {
+                        setCourseName(selectedCourse.title);
+                        setCourseDescription(selectedCourse.description);
+                        setCourseWeekday(selectedCourse.weekday);
+                        setCourseTime(selectedCourse.classTime);
+                        setCourseActiveEdit(selectedCourse.isActive);
+                        setShowEditCourseDialog(true);
+                      }}
+                      className="p-2 rounded-full hover:bg-black/5 text-[#1D2228] cursor-pointer transition"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                  )
                 )}
 
                 {page === 'course' && activeSession && students.length > 0 && (
@@ -608,7 +715,9 @@ export function App() {
                   ? 'گزارشات'
                   : page === 'students'
                     ? 'لیست دانشجویان'
-                    : selectedCourse?.title ?? 'حضوربان'}
+                    : page === 'student-detail'
+                      ? 'مشخصات دانشجو'
+                      : selectedCourse?.title ?? 'حضوربان'}
               </h1>
 
               <button
@@ -657,11 +766,11 @@ export function App() {
               }
               onNewSessionClick={() => {
                 if (!selectedCourse.isActive) {
-                  setMessage('این درس غیرفعال است؛ ابتدا آن را از ویرایش درس فعال کنید.');
+                  setMessage('این کلاس غیرفعال است؛ ابتدا آن را از ویرایش کلاس فعال کنید.');
                   return;
                 }
                 if (students.length === 0) {
-                  setMessage('ابتدا دانشجو به درس اضافه کنید.');
+                  setMessage('ابتدا دانشجو به کلاس اضافه کنید.');
                   return;
                 }
                 setSessionDate(persianDate(Date.now()));
@@ -674,6 +783,10 @@ export function App() {
               onRemoveStudent={(s) =>
                 setDb((prev) => removeStudentFromCourseState(prev, selectedCourse.id, s.id))
               }
+              onSwapNamesOrder={() => {
+                setDb((prev) => swapCourseStudentsNameOrderState(prev, selectedCourse.id));
+                setMessage('ترتیب نام و نام خانوادگی دانشجویان این کلاس جابجا شد.');
+              }}
               onUpdateSession={(updated) => setDb((prev) => updateSessionInState(prev, updated))}
               onDeleteSession={(id) => {
                 setDb((prev) => deleteSessionFromState(prev, id));
@@ -703,7 +816,7 @@ export function App() {
               reports={selectedCourseId === 0 ? allReports : reports}
               onAdd={() => {
                 if (courses.length === 0) {
-                  setMessage('ابتدا یک درس ایجاد کنید');
+                  setMessage('ابتدا یک کلاس ایجاد کنید');
                   return;
                 }
                 setStudentTargetCourseId(selectedCourse?.id ?? courses[0].id);
@@ -711,7 +824,7 @@ export function App() {
               }}
               onImportExcel={() => {
                 if (courses.length === 0) {
-                  setMessage('ابتدا یک درس ایجاد کنید');
+                  setMessage('ابتدا یک کلاس ایجاد کنید');
                   return;
                 }
                 if (selectedCourse) {
@@ -725,6 +838,10 @@ export function App() {
                   setShowExcelCoursePick(true);
                 }
               }}
+              onSelectStudent={(s) => {
+                setDetailStudentId(s.id);
+                setPage('student-detail');
+              }}
               onEdit={openEditStudentDialog}
               onRemove={(s) =>
                 setDb((prev) =>
@@ -733,6 +850,16 @@ export function App() {
                     : removeStudentFromCourseState(prev, selectedCourseId, s.id),
                 )
               }
+            />
+          )}
+
+          {page === 'student-detail' && detailStudent && (
+            <StudentDetailScreen
+              student={detailStudent}
+              enrolledCourses={detailEnrolledCourses}
+              selectedCourseId={selectedCourseId}
+              sessions={db.sessions}
+              attendance={db.attendance}
             />
           )}
 
@@ -748,6 +875,7 @@ export function App() {
               sessions={sessions}
               attendance={db.attendance}
               reports={reports}
+              onNotify={(msg) => setMessage(msg)}
             />
           )}
         </main>
@@ -759,6 +887,7 @@ export function App() {
             onClick={() =>
               guarded(() => {
                 setNavOrigin('home');
+                setDetailStudentId(null);
                 setPage('home');
                 setSelectedCourseId(0);
                 setActiveSessionId(null);
@@ -778,7 +907,7 @@ export function App() {
                 page === 'home' ? 'text-[#1D2228] font-bold' : 'text-gray-500 font-medium'
               }`}
             >
-              دروس
+              کلاس‌ها
             </span>
           </button>
 
@@ -819,6 +948,7 @@ export function App() {
             type="button"
             onClick={() =>
               guarded(() => {
+                setDetailStudentId(null);
                 if (page === 'home') {
                   setNavOrigin('home');
                   setSelectedCourseId(0);
@@ -834,14 +964,18 @@ export function App() {
           >
             <div
               className={`px-4 py-1 rounded-full transition-colors ${
-                page === 'students' ? 'bg-[#DCE4FF] text-[#1D2B4F]' : 'text-gray-500'
+                page === 'students' || page === 'student-detail'
+                  ? 'bg-[#DCE4FF] text-[#1D2B4F]'
+                  : 'text-gray-500'
               }`}
             >
               <Users className="w-5 h-5" />
             </div>
             <span
               className={`text-[12px] ${
-                page === 'students' ? 'text-[#1D2228] font-bold' : 'text-gray-500 font-medium'
+                page === 'students' || page === 'student-detail'
+                  ? 'text-[#1D2228] font-bold'
+                  : 'text-gray-500 font-medium'
               }`}
             >
               دانشجویان
@@ -857,7 +991,7 @@ export function App() {
             setShowWeekdayPicker(false);
             setShowTimePicker(false);
           }}
-          title="درس جدید"
+          title="کلاس جدید"
           actions={
             <>
               <button
@@ -882,7 +1016,7 @@ export function App() {
                   setDb((prev) =>
                     addCourseToState(prev, { title, description, weekday, classTime }).state,
                   );
-                  setMessage(`درس «${title}» با موفقیت ثبت شد.`);
+                  setMessage(`کلاس «${title}» با موفقیت ثبت شد.`);
                   setCourseName('');
                   setCourseDescription('');
                   setCourseWeekday('');
@@ -903,7 +1037,7 @@ export function App() {
               type="text"
               value={courseName}
               onChange={(e) => setCourseName(e.target.value)}
-              placeholder="نام درس"
+              placeholder="نام کلاس"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
             <input
@@ -936,7 +1070,7 @@ export function App() {
             setShowWeekdayPicker(false);
             setShowTimePicker(false);
           }}
-          title="ویرایش درس"
+          title="ویرایش کلاس"
           actions={
             <>
               <button
@@ -950,7 +1084,7 @@ export function App() {
                 className="px-3 py-2 rounded-xl text-[14px] font-medium text-[#C23B58] hover:bg-[#FCE4EC] cursor-pointer mr-auto flex items-center gap-1"
               >
                 <Trash2 className="w-4 h-4" />
-                <span>حذف درس</span>
+                <span>حذف کلاس</span>
               </button>
               <button
                 type="button"
@@ -993,7 +1127,7 @@ export function App() {
               type="text"
               value={courseName}
               onChange={(e) => setCourseName(e.target.value)}
-              placeholder="نام درس"
+              placeholder="نام کلاس"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
             <input
@@ -1016,7 +1150,7 @@ export function App() {
               onClick={() => setShowTimePicker(true)}
             />
             <div className="flex items-center justify-between pt-1">
-              <span className="text-[14px] text-gray-700">وضعیت درس</span>
+              <span className="text-[14px] text-gray-700">وضعیت کلاس</span>
               <button
                 type="button"
                 onClick={() => setCourseActiveEdit((a) => !a)}
@@ -1076,10 +1210,10 @@ export function App() {
                   const millis = jalaliToMillis(sessionDate);
                   if (!selectedCourse.isActive) {
                     setMessage(
-                      'این درس غیرفعال است؛ ابتدا آن را از ویرایش درس فعال کنید.',
+                      'این کلاس غیرفعال است؛ ابتدا آن را از ویرایش کلاس فعال کنید.',
                     );
                   } else if (students.length === 0) {
-                    setMessage('ابتدا دانشجو به درس اضافه کنید.');
+                    setMessage('ابتدا دانشجو به کلاس اضافه کنید.');
                   } else if (millis === null) {
                     setMessage(
                       'تاریخ شمسی معتبر را به شکل سال/ماه/روز وارد کنید (مثلاً ۱۴۰۵/۰۹/۲۰).',
@@ -1138,7 +1272,7 @@ export function App() {
                 onClick={() => {
                   setShowStudentDialog(false);
                   if (courses.length === 0) {
-                    setMessage('ابتدا یک درس ایجاد کنید');
+                    setMessage('ابتدا یک کلاس ایجاد کنید');
                     return;
                   }
                   if (!selectedCourse && courses.length > 1) {
@@ -1152,7 +1286,7 @@ export function App() {
                 className="px-3 py-2 rounded-xl text-[13px] font-medium text-[#1E7E52] hover:bg-[#DFF3EA] cursor-pointer ml-auto flex items-center gap-1"
               >
                 <Upload className="w-4 h-4" />
-                <span>ورود از Excel / RTF</span>
+                <span>ورود از اکسل</span>
               </button>
               <button
                 type="button"
@@ -1167,12 +1301,16 @@ export function App() {
                   const targetId = selectedCourse?.id ?? studentTargetCourseId;
                   if (!targetId) return;
                   const number = normalizeDigits(studentNumber).replace(/\s+/g, '');
-                  const name = normalizePersianText(`${studentFirstName} ${studentLastName}`);
+                  const last = normalizePersianText(studentLastName);
+                  const first = normalizePersianText(studentFirstName);
+                  const name = normalizePersianText(`${last} ${first}`);
                   const phone = normalizeDigits(studentPhone).replace(/\s+/g, '');
                   if (number && name) {
                     setDb((prev) =>
                       addOrLinkStudentToCourse(prev, targetId, {
                         studentNumber: number,
+                        firstName: first || undefined,
+                        lastName: last || undefined,
                         fullName: name,
                         phone,
                       }).state,
@@ -1200,7 +1338,7 @@ export function App() {
               >
                 {courses.map((c) => (
                   <option key={c.id} value={c.id}>
-                    کلاس: {c.title}
+                    کلاس: {formatCourseWithSchedule(c)}
                   </option>
                 ))}
               </select>
@@ -1256,7 +1394,9 @@ export function App() {
                 onClick={() => {
                   if (!editStudentTarget) return;
                   const number = normalizeDigits(editStudentNumber).replace(/\s+/g, '');
-                  const name = normalizePersianText(editStudentFullName);
+                  const last = normalizePersianText(editStudentLastName);
+                  const first = normalizePersianText(editStudentFirstName);
+                  const name = normalizePersianText(`${last} ${first}`);
                   const phone = normalizeDigits(editStudentPhone).replace(/\s+/g, '');
                   if (!number || !name) {
                     setMessage('کد دانشجو و نام و نام خانوادگی نمی‌توانند خالی باشند.');
@@ -1275,6 +1415,8 @@ export function App() {
                     updateStudentInState(prev, {
                       ...editStudentTarget,
                       studentNumber: number,
+                      firstName: first || undefined,
+                      lastName: last || undefined,
                       fullName: name,
                       phone,
                     }),
@@ -1298,11 +1440,33 @@ export function App() {
               placeholder="کد دانشجو"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] text-gray-500">ترتیب نمایش: نام خانوادگی سپس نام</span>
+              <button
+                type="button"
+                onClick={() => {
+                  const prevLast = editStudentLastName;
+                  setEditStudentLastName(editStudentFirstName);
+                  setEditStudentFirstName(prevLast);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EEF2FF] text-[#3955B2] text-[12px] font-semibold hover:bg-[#DCE4FF] cursor-pointer transition"
+              >
+                <ArrowLeftRight className="w-3.5 h-3.5" />
+                <span>جابجایی نام و نام خانوادگی</span>
+              </button>
+            </div>
             <input
               type="text"
-              value={editStudentFullName}
-              onChange={(e) => setEditStudentFullName(e.target.value)}
-              placeholder="نام و نام خانوادگی"
+              value={editStudentLastName}
+              onChange={(e) => setEditStudentLastName(e.target.value)}
+              placeholder="نام خانوادگی"
+              className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
+            />
+            <input
+              type="text"
+              value={editStudentFirstName}
+              onChange={(e) => setEditStudentFirstName(e.target.value)}
+              placeholder="نام"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
             <input
@@ -1315,7 +1479,7 @@ export function App() {
           </div>
         </ModalDialog>
 
-        {/* Dialog: Pick Course for Excel / RTF Import when viewing All Classes */}
+        {/* Dialog: Pick Course for Excel Import when viewing All Classes */}
         <ModalDialog
           open={showExcelCoursePick}
           onClose={() => setShowExcelCoursePick(false)}
@@ -1337,14 +1501,14 @@ export function App() {
                 }}
                 className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#1E7E52] hover:bg-[#DFF3EA] cursor-pointer"
               >
-                انتخاب فایل اکسل یا RTF
+                انتخاب فایل اکسل
               </button>
             </>
           }
         >
           <div className="flex flex-col gap-2">
             <p className="text-[13.5px] text-gray-600">
-              دانشجویان فایل اکسل یا RTF به کدام کلاس اضافه شوند؟
+              دانشجویان فایل اکسل به کدام کلاس اضافه شوند؟
             </p>
             <select
               value={studentTargetCourseId || courses[0]?.id || ''}
@@ -1353,7 +1517,7 @@ export function App() {
             >
               {courses.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.title}
+                  {formatCourseWithSchedule(c)}
                 </option>
               ))}
             </select>
@@ -1364,7 +1528,7 @@ export function App() {
         <ModalDialog
           open={showDeleteCourse && selectedCourse !== null}
           onClose={() => setShowDeleteCourse(false)}
-          title="حذف درس"
+          title="حذف کلاس"
           actions={
             <>
               <button
@@ -1384,7 +1548,7 @@ export function App() {
                   setSelectedCourseId(0);
                   setActiveSessionId(null);
                   setPage('home');
-                  setMessage('درس حذف شد.');
+                  setMessage('کلاس حذف شد.');
                 }}
                 className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#C23B58] hover:bg-[#FCE4EC] cursor-pointer"
               >
@@ -1394,9 +1558,162 @@ export function App() {
           }
         >
           <p className="text-gray-700 leading-relaxed">
-            درس «{selectedCourse?.title}» همراه با همه‌ی جلسات و حضور و غیاب‌های ثبت‌شده‌اش حذف
+            کلاس «{selectedCourse?.title}» همراه با همه‌ی جلسات و حضور و غیاب‌های ثبت‌شده‌اش حذف
             می‌شود. این کار قابل بازگشت نیست.
           </p>
+        </ModalDialog>
+
+        {/* Dialog: Delete Student from Detail Screen */}
+        <ModalDialog
+          open={showDeleteDetailStudent && detailStudent !== null}
+          onClose={() => setShowDeleteDetailStudent(false)}
+          title="حذف دانشجو"
+          actions={
+            <>
+              <button
+                type="button"
+                onClick={() => setShowDeleteDetailStudent(false)}
+                className="px-4 py-2 rounded-xl text-[14px] font-medium text-gray-600 hover:bg-black/5 cursor-pointer"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!detailStudent) return;
+                  setDb((prev) => deleteStudentCompletelyState(prev, detailStudent.id));
+                  setShowDeleteDetailStudent(false);
+                  setDetailStudentId(null);
+                  setPage('students');
+                  setMessage('دانشجو حذف شد.');
+                }}
+                className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#C23B58] hover:bg-[#FCE4EC] cursor-pointer"
+              >
+                حذف
+              </button>
+            </>
+          }
+        >
+          <p className="text-gray-700 leading-relaxed">
+            «{detailStudent?.fullName}» از همه‌ی کلاس‌ها و سوابق حضور و غیاب حذف می‌شود. این کار
+            قابل بازگشت نیست.
+          </p>
+        </ModalDialog>
+
+        {/* Dialog: Backup Save Location & Creator Info */}
+        <ModalDialog
+          open={showBackupDialog}
+          onClose={() => {
+            if (!backupBusy) setShowBackupDialog(false);
+          }}
+          title="پشتیبان‌گیری از داده‌ها"
+          actions={
+            <button
+              type="button"
+              disabled={backupBusy}
+              onClick={() => setShowBackupDialog(false)}
+              className="px-4 py-2 rounded-xl text-[14px] font-medium text-gray-600 hover:bg-black/5 cursor-pointer"
+            >
+              بستن
+            </button>
+          }
+        >
+          <div className="flex flex-col gap-3">
+            <p className="text-[13.5px] text-gray-700 leading-relaxed">
+              فایل پشتیبان شامل همه‌ی کلاس‌ها، دانشجویان، جلسات و سوابق حضور و غیاب است. محل
+              ذخیره‌سازی فایل را انتخاب کنید:
+            </p>
+
+            <button
+              type="button"
+              disabled={backupBusy}
+              onClick={async () => {
+                setBackupBusy(true);
+                try {
+                  const res = await saveBackupWithLocationPicker(db);
+                  setShowBackupDialog(false);
+                  if (res.status === 'saved') {
+                    setMessage(
+                      `فایل پشتیبان (${res.filename}) آماده شد و در محل انتخابی شما ذخیره یا ارسال گردید.`,
+                    );
+                  }
+                } catch (err) {
+                  const msg = err instanceof Error ? err.message : '';
+                  setMessage(`ذخیره فایل پشتیبان ناموفق بود${msg ? `: ${msg}` : '.'}`);
+                } finally {
+                  setBackupBusy(false);
+                }
+              }}
+              className="w-full px-4 py-3 rounded-xl bg-[#DCE4FF] hover:bg-[#ced9ff] text-[#1D2B4F] font-semibold text-[14px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition"
+            >
+              <Share2 className="w-4 h-4 shrink-0" />
+              <span>انتخاب محل ذخیره / اشتراک‌گذاری فایل</span>
+            </button>
+
+            {Capacitor.isNativePlatform() && (
+              <button
+                type="button"
+                disabled={backupBusy}
+                onClick={async () => {
+                  setBackupBusy(true);
+                  try {
+                    const savedPath = await saveBackupToDocumentsFolder(db);
+                    setShowBackupDialog(false);
+                    setMessage(`فایل پشتیبان با موفقیت در مسیر «${savedPath}» ذخیره شد.`);
+                  } catch (err) {
+                    const msg = err instanceof Error ? err.message : '';
+                    setMessage(`ذخیره در حافظه گوشی ناموفق بود${msg ? `: ${msg}` : '.'}`);
+                  } finally {
+                    setBackupBusy(false);
+                  }
+                }}
+                className="w-full px-4 py-3 rounded-xl bg-[#EAF7F0] hover:bg-[#d7f0e2] text-[#1E7E52] font-semibold text-[14px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition"
+              >
+                <FolderDown className="w-4 h-4 shrink-0" />
+                <span>ذخیره مستقیم در پوشه Documents گوشی</span>
+              </button>
+            )}
+
+            <div className="rounded-xl bg-[#F5F6F8] px-3 py-2.5 text-[12px] text-gray-600 leading-relaxed border border-gray-200/70">
+              سامانه مدیریت حضور و غیاب کلاس‌های دانشجویی «حضوربان» — طراحی و ساخت: دکتر فیض افرا
+            </div>
+          </div>
+        </ModalDialog>
+
+        {/* Dialog: About App & Creator */}
+        <ModalDialog
+          open={showAboutDialog}
+          onClose={() => setShowAboutDialog(false)}
+          title="درباره برنامه و سازنده"
+          actions={
+            <button
+              type="button"
+              onClick={() => setShowAboutDialog(false)}
+              className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#1E7E52] hover:bg-[#DFF3EA] cursor-pointer"
+            >
+              بستن
+            </button>
+          }
+        >
+          <div className="flex flex-col gap-3 leading-relaxed text-[#20252B]">
+            <div className="rounded-2xl bg-[#F5F6F8] p-3.5 border border-gray-200/70">
+              <p className="font-bold text-[15px] text-[#1D2B4F] mb-1">
+                سامانه مدیریت حضور و غیاب حضوربان
+              </p>
+              <p className="text-[13.5px] text-gray-700">
+                این برنامه به‌منظور ثبت دقیق حضور و غیاب، مدیریت جلسات کلاسی و تهیه گزارش‌های
+                منظم وضعیتی دانشجویان برای اساتید دانشگاه طراحی و پیاده‌سازی شده است.
+              </p>
+            </div>
+            <div className="flex items-center justify-between px-1 text-[13.5px]">
+              <span className="text-gray-600">طراح و سازنده:</span>
+              <span className="font-bold text-[#1D2228]">دکتر فیض افرا</span>
+            </div>
+            <div className="flex items-center justify-between px-1 text-[13px]">
+              <span className="text-gray-500">نسخه برنامه:</span>
+              <span className="font-semibold text-gray-700">۱.۳.۱</span>
+            </div>
+          </div>
         </ModalDialog>
 
         {/* Dialog: Restore Backup Confirmation */}
@@ -1427,8 +1744,8 @@ export function App() {
           }
         >
           <p className="text-gray-700 leading-relaxed">
-            همه‌ی درس‌ها، دانشجویان و حضور و غیاب‌های فعلی با محتوای فایل پشتیبان جایگزین می‌شوند.
-            پیشنهاد می‌شود ابتدا از داده‌های فعلی پشتیبان بگیرید. ادامه می‌دهید؟
+            همه‌ی کلاس‌ها، دانشجویان و حضور و غیاب‌های فعلی با محتوای فایل پشتیبان جایگزین
+            می‌شوند. پیشنهاد می‌شود ابتدا از داده‌های فعلی پشتیبان بگیرید. ادامه می‌دهید؟
           </p>
         </ModalDialog>
 

@@ -8,8 +8,10 @@ import {
   Student,
   StudentReport,
 } from '../types';
+import { normalizePersianText } from '../utils/persian';
 
 const STORAGE_KEY = 'hozorban_db_v1';
+const NAME_ORDER_MIGRATED_KEY = 'hozorban_lastfirst_migrated_v1';
 
 const emptyState = (): HozorbanDatabaseState => ({
   courses: [],
@@ -19,18 +21,73 @@ const emptyState = (): HozorbanDatabaseState => ({
   attendance: [],
 });
 
+export function migrateLegacyStudentToLastFirst(student: Student): Student {
+  if (student.firstName && student.lastName) {
+    return {
+      ...student,
+      fullName: normalizePersianText(`${student.lastName} ${student.firstName}`),
+    };
+  }
+  if (student.firstName || student.lastName) {
+    return student;
+  }
+  const words = normalizePersianText(student.fullName).split(/\s+/).filter(Boolean);
+  if (words.length < 2) return student;
+  const firstName = words[0];
+  const lastName = words.slice(1).join(' ');
+  return {
+    ...student,
+    firstName,
+    lastName,
+    fullName: normalizePersianText(`${lastName} ${firstName}`),
+  };
+}
+
 export function loadDatabase(): HozorbanDatabaseState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return emptyState();
+    if (!raw) {
+      localStorage.setItem(NAME_ORDER_MIGRATED_KEY, '1');
+      return emptyState();
+    }
     const parsed = JSON.parse(raw) as Partial<HozorbanDatabaseState>;
-    return {
+    const rawStudents = Array.isArray(parsed.students) ? parsed.students : [];
+    const alreadyMigrated = localStorage.getItem(NAME_ORDER_MIGRATED_KEY) === '1';
+
+    let changed = false;
+    const students = rawStudents.map((s) => {
+      if (s.firstName && s.lastName) {
+        const expected = normalizePersianText(`${s.lastName} ${s.firstName}`);
+        if (s.fullName !== expected) {
+          changed = true;
+          return { ...s, fullName: expected };
+        }
+        return s;
+      }
+      if (!alreadyMigrated) {
+        const migrated = migrateLegacyStudentToLastFirst(s);
+        if (migrated !== s) changed = true;
+        return migrated;
+      }
+      return s;
+    });
+
+    const state: HozorbanDatabaseState = {
       courses: Array.isArray(parsed.courses) ? parsed.courses : [],
-      students: Array.isArray(parsed.students) ? parsed.students : [],
+      students,
       courseStudents: Array.isArray(parsed.courseStudents) ? parsed.courseStudents : [],
       sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
       attendance: Array.isArray(parsed.attendance) ? parsed.attendance : [],
     };
+
+    if (!alreadyMigrated) {
+      localStorage.setItem(NAME_ORDER_MIGRATED_KEY, '1');
+      if (changed) {
+        saveDatabase(state);
+      }
+    }
+
+    return state;
   } catch {
     return emptyState();
   }
@@ -100,21 +157,45 @@ export function deleteCourseFromState(state: HozorbanDatabaseState, courseId: nu
 export function addOrLinkStudentToCourse(
   state: HozorbanDatabaseState,
   courseId: number,
-  input: { studentNumber: string; fullName: string; phone: string },
+  input: {
+    studentNumber: string;
+    firstName?: string;
+    lastName?: string;
+    fullName: string;
+    phone: string;
+  },
+  options?: { updateExisting?: boolean },
 ): { state: HozorbanDatabaseState; isNewStudent: boolean } {
   let students = state.students;
   let student = students.find((s) => s.studentNumber === input.studentNumber);
   let isNewStudent = false;
+
+  const formattedFullName =
+    input.lastName || input.firstName
+      ? normalizePersianText(`${input.lastName ?? ''} ${input.firstName ?? ''}`)
+      : normalizePersianText(input.fullName);
 
   if (!student) {
     isNewStudent = true;
     student = {
       id: nextId(students),
       studentNumber: input.studentNumber,
-      fullName: input.fullName,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      fullName: formattedFullName,
       phone: input.phone,
     };
     students = [...students, student];
+  } else if (options?.updateExisting) {
+    const updatedStudent: Student = {
+      ...student,
+      firstName: input.firstName ?? student.firstName,
+      lastName: input.lastName ?? student.lastName,
+      fullName: formattedFullName || student.fullName,
+      phone: input.phone || student.phone,
+    };
+    student = updatedStudent;
+    students = students.map((s) => (s.id === updatedStudent.id ? updatedStudent : s));
   }
 
   const existsRef = state.courseStudents.some(
@@ -132,6 +213,40 @@ export function addOrLinkStudentToCourse(
       courseStudents,
     },
   };
+}
+
+export function swapCourseStudentsNameOrderState(
+  state: HozorbanDatabaseState,
+  courseId: number,
+): HozorbanDatabaseState {
+  const courseStudentIds = new Set(
+    state.courseStudents.filter((cs) => cs.courseId === courseId).map((cs) => cs.studentId),
+  );
+  const students = state.students.map((s) => {
+    if (!courseStudentIds.has(s.id)) return s;
+    if (s.firstName && s.lastName) {
+      const nextFirst = s.lastName;
+      const nextLast = s.firstName;
+      return {
+        ...s,
+        firstName: nextFirst,
+        lastName: nextLast,
+        fullName: normalizePersianText(`${nextLast} ${nextFirst}`),
+      };
+    }
+    const words = normalizePersianText(s.fullName).split(/\s+/).filter(Boolean);
+    if (words.length < 2) return s;
+    // Assume current legacy order is "FirstName LastName..." -> move first word to end
+    const first = words[0];
+    const last = words.slice(1).join(' ');
+    return {
+      ...s,
+      firstName: first,
+      lastName: last,
+      fullName: normalizePersianText(`${last} ${first}`),
+    };
+  });
+  return { ...state, students };
 }
 
 export function removeStudentFromCourseState(

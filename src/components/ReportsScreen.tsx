@@ -20,11 +20,14 @@ import {
   StudentReport,
 } from '../types';
 import {
-  downloadReportsCsv,
-  downloadSessionReportCsv,
-  downloadTimelineReportCsv,
-} from '../utils/csvExport';
-import { persianDate, toPersianDigits } from '../utils/persian';
+  exportCourseSummaryPdf,
+  exportCourseSummaryXlsx,
+  exportSessionReportPdf,
+  exportSessionReportXlsx,
+  exportTimelineReportPdf,
+  exportTimelineReportXlsx,
+} from '../utils/reportExport';
+import { formatCourseWithSchedule, persianDate, toPersianDigits } from '../utils/persian';
 import { CircularProgress, EmptyState } from './CommonUI';
 
 interface ReportsScreenProps {
@@ -35,6 +38,7 @@ interface ReportsScreenProps {
   sessions: ClassSession[];
   attendance: AttendanceRecord[];
   reports: StudentReport[];
+  onNotify?: (msg: string) => void;
 }
 
 function formatPercent(value: number): string {
@@ -43,13 +47,14 @@ function formatPercent(value: number): string {
 
 const ExportButtons: React.FC<{
   disabled?: boolean;
+  busy?: boolean;
   onExcel: () => void;
   onPdf: () => void;
-}> = ({ disabled, onExcel, onPdf }) => (
+}> = ({ disabled, busy, onExcel, onPdf }) => (
   <div className="flex items-center gap-1.5 shrink-0">
     <button
       type="button"
-      disabled={disabled}
+      disabled={disabled || busy}
       onClick={onExcel}
       className="no-print inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EAF7F0] hover:bg-[#d7f0e2] text-[#1E7E52] text-[12px] font-semibold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition"
     >
@@ -58,7 +63,7 @@ const ExportButtons: React.FC<{
     </button>
     <button
       type="button"
-      disabled={disabled}
+      disabled={disabled || busy}
       onClick={onPdf}
       className="no-print inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#FDE8EC] hover:bg-[#fad3db] text-[#C23B58] text-[12px] font-semibold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition"
     >
@@ -76,11 +81,29 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
   sessions,
   attendance,
   reports,
+  onNotify,
 }) => {
   const [minAllowedPercent, setMinAllowedPercent] = useState<number>(70);
   const [selectedSessionId, setSelectedSessionId] = useState<number>(0);
   const [refreshTick, setRefreshTick] = useState<number>(0);
   const [refreshBanner, setRefreshBanner] = useState<string>('');
+  const [exporting, setExporting] = useState<boolean>(false);
+
+  const runExport = async (task: () => Promise<'saved' | 'cancelled'>, label: string) => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const status = await task();
+      if (status === 'saved') {
+        onNotify?.(`${label} با موفقیت آماده و ذخیره شد.`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      onNotify?.(`تولید ${label} ناموفق بود${msg ? `: ${msg}` : '.'}`);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   useEffect(() => {
     if (sessions.length === 0) {
@@ -238,26 +261,26 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
       <div className="p-4 pb-24">
         <div className="rounded-[24px] bg-white p-6">
           <EmptyState
-            title="هنوز درسی ثبت نشده است"
-            subtitle="برای مشاهده‌ی گزارش‌ها، ابتدا از بخش دروس یک درس ایجاد کنید."
+            title="هنوز کلاسی ثبت نشده است"
+            subtitle="برای مشاهده‌ی گزارش‌ها، ابتدا از بخش کلاس‌ها یک کلاس ایجاد کنید."
           />
         </div>
       </div>
     );
   }
 
-  const courseTitle = selectedCourse?.title ?? 'حضوربان';
+  const courseDisplayName = formatCourseWithSchedule(selectedCourse);
 
   return (
     <div key={refreshTick} className="flex flex-col p-4 pb-24 gap-3.5">
-      {/* Card 1: انتخاب درس فعال */}
+      {/* Card 1: انتخاب کلاس فعال */}
       <section className="rounded-[24px] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col gap-3">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-[#E8EEFF] text-[#3955B2] flex items-center justify-center shrink-0">
             <GraduationCap className="w-5 h-5" />
           </div>
           <div className="flex flex-col">
-            <span className="text-[12px] text-gray-500">کلاس و عنوان درس</span>
+            <span className="text-[12px] text-gray-500">کلاس و ساعت برگزاری</span>
             <h2 className="text-[17px] font-bold text-[#1D2228]">انتخاب کلاس فعال</h2>
           </div>
         </div>
@@ -267,15 +290,11 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
           onChange={(e) => onSelectCourse(Number(e.target.value))}
           className="w-full rounded-[14px] border border-gray-300 bg-white px-3.5 py-2.5 text-[15px] font-semibold text-[#1D2228] focus:outline-none focus:border-[#3955B2] cursor-pointer"
         >
-          {courses.map((c) => {
-            const sched = [c.weekday.trim(), c.classTime.trim()].filter(Boolean).join(' ');
-            return (
-              <option key={c.id} value={c.id}>
-                {c.title}
-                {sched ? ` (${sched})` : ''}
-              </option>
-            );
-          })}
+          {courses.map((c) => (
+            <option key={c.id} value={c.id}>
+              {formatCourseWithSchedule(c)}
+            </option>
+          ))}
         </select>
 
         <button
@@ -298,16 +317,18 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
 
       {/* Card 2: شاخص کلی انضباط و حضور */}
       <section className="rounded-[24px] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col gap-3.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-full bg-[#DCF3E7] text-[#1E7E52] flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" />
             </div>
-            <div className="min-w-0">
-              <h3 className="text-[16px] font-bold text-[#1D2228] truncate">
+            <div>
+              <h3 className="text-[15.5px] font-bold text-[#1D2228] leading-snug">
                 شاخص کلی انضباط و حضور
               </h3>
-              <p className="text-[12px] text-gray-500 truncate">کلاس: {courseTitle}</p>
+              <p className="text-[12px] text-gray-500 leading-relaxed">
+                کلاس: {courseDisplayName}
+              </p>
             </div>
           </div>
           <span
@@ -357,19 +378,35 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
 
       {/* Card 3: گزارش وضعیت کل کلاس */}
       <section className="rounded-[24px] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-full bg-[#E8EEFF] text-[#3955B2] flex items-center justify-center shrink-0">
               <BarChart2 className="w-5 h-5" />
             </div>
-            <h3 className="text-[16px] font-bold text-[#1D2228] truncate">
-              گزارش وضعیت کل کلاس
-            </h3>
+            <div>
+              <h3 className="text-[15.5px] font-bold text-[#1D2228] leading-snug">
+                گزارش وضعیت کل کلاس
+              </h3>
+              <p className="text-[12px] text-gray-500 leading-relaxed">{courseDisplayName}</p>
+            </div>
           </div>
           <ExportButtons
             disabled={reports.length === 0}
-            onExcel={() => downloadReportsCsv(reports, courseTitle)}
-            onPdf={() => window.print()}
+            busy={exporting}
+            onExcel={() =>
+              void runExport(
+                () =>
+                  exportCourseSummaryXlsx(courseDisplayName, reports, sessions, courseAttendance),
+                'فایل اکسل گزارش کل کلاس',
+              )
+            }
+            onPdf={() =>
+              void runExport(
+                () =>
+                  exportCourseSummaryPdf(courseDisplayName, reports, sessions, courseAttendance),
+                'فایل PDF گزارش کل کلاس',
+              )
+            }
           />
         </div>
 
@@ -519,42 +556,64 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
 
       {/* Card 4: گزارش جلسات خاص */}
       <section className="rounded-[24px] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-full bg-[#E8EEFF] text-[#3955B2] flex items-center justify-center shrink-0">
               <Calendar className="w-5 h-5" />
             </div>
-            <h3 className="text-[16px] font-bold text-[#1D2228] truncate">گزارش جلسات خاص</h3>
+            <div>
+              <h3 className="text-[15.5px] font-bold text-[#1D2228] leading-snug">
+                گزارش جلسات خاص
+              </h3>
+              <p className="text-[12px] text-gray-500 leading-relaxed">{courseDisplayName}</p>
+            </div>
           </div>
           <ExportButtons
             disabled={!selectedSession || !selectedSessionData}
+            busy={exporting}
             onExcel={() => {
               if (selectedSession && selectedSessionData) {
-                downloadSessionReportCsv(
-                  courseTitle,
-                  selectedSession,
-                  selectedSessionData.rowsForCsv,
+                void runExport(
+                  () =>
+                    exportSessionReportXlsx(
+                      courseDisplayName,
+                      selectedSession,
+                      selectedSessionData.rowsForCsv,
+                    ),
+                  'فایل اکسل جلسه',
                 );
               }
             }}
-            onPdf={() => window.print()}
+            onPdf={() => {
+              if (selectedSession && selectedSessionData) {
+                void runExport(
+                  () =>
+                    exportSessionReportPdf(
+                      courseDisplayName,
+                      selectedSession,
+                      selectedSessionData.rowsForCsv,
+                    ),
+                  'فایل PDF جلسه',
+                );
+              }
+            }}
           />
         </div>
 
         {sessions.length === 0 ? (
           <p className="text-[13px] text-gray-500 py-2">
-            هنوز جلسه‌ای برای این درس ثبت نشده است.
+            هنوز جلسه‌ای برای این کلاس ثبت نشده است.
           </p>
         ) : (
           <>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[14px] font-medium text-[#1D2228]">
-                جلسه کلاس {courseTitle}:
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[13.5px] font-medium text-[#1D2228]">
+                جلسه کلاس {courseDisplayName}:
               </span>
               <select
                 value={selectedSessionId}
                 onChange={(e) => setSelectedSessionId(Number(e.target.value))}
-                className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-[14px] font-semibold text-[#1D2228] focus:outline-none focus:border-[#3955B2] cursor-pointer"
+                className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-[14px] font-semibold text-[#1D2228] focus:outline-none focus:border-[#3955B2] cursor-pointer"
               >
                 {sessions.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -611,21 +670,43 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
 
       {/* Card 5: گزارش زمانی و تکمیلی */}
       <section className="rounded-[24px] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col gap-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-full bg-[#E8EEFF] text-[#3955B2] flex items-center justify-center shrink-0">
               <Clock className="w-5 h-5" />
             </div>
-            <h3 className="text-[16px] font-bold text-[#1D2228] truncate">
-              گزارش زمانی و تکمیلی
-            </h3>
+            <div>
+              <h3 className="text-[15.5px] font-bold text-[#1D2228] leading-snug">
+                گزارش زمانی و تکمیلی
+              </h3>
+              <p className="text-[12px] text-gray-500 leading-relaxed">{courseDisplayName}</p>
+            </div>
           </div>
           <ExportButtons
             disabled={sessions.length === 0}
+            busy={exporting}
             onExcel={() =>
-              downloadTimelineReportCsv(courseTitle, monthlyCounts, sessionsWithMostAbsences)
+              void runExport(
+                () =>
+                  exportTimelineReportXlsx(
+                    courseDisplayName,
+                    monthlyCounts,
+                    sessionsWithMostAbsences,
+                  ),
+                'فایل اکسل گزارش زمانی',
+              )
             }
-            onPdf={() => window.print()}
+            onPdf={() =>
+              void runExport(
+                () =>
+                  exportTimelineReportPdf(
+                    courseDisplayName,
+                    monthlyCounts,
+                    sessionsWithMostAbsences,
+                  ),
+                'فایل PDF گزارش زمانی',
+              )
+            }
           />
         </div>
 
@@ -664,7 +745,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[13.5px] font-medium text-[#1D2228]">
-                    جلسه {toPersianDigits(session.sessionNumber)} · {courseTitle} (
+                    جلسه {toPersianDigits(session.sessionNumber)} · {courseDisplayName} (
                     {toPersianDigits(persianDate(session.dateMillis))})
                   </span>
                   <span

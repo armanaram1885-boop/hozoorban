@@ -1,17 +1,25 @@
 import JSZip from 'jszip';
 import { normalizeDigits, normalizePersianText } from './persian';
-import { readStudentRowsFromRtf } from './rtfImport';
 
 export interface ParsedStudent {
   number: string;
+  firstName?: string;
+  lastName?: string;
   name: string;
   phone: string;
 }
 
 type StudentColumn = 'NUMBER' | 'FIRST' | 'LAST' | 'FULL' | 'PHONE';
 
+interface HeaderMapResult {
+  cols: Partial<Record<StudentColumn, number>>;
+  fullHeaderIsLastFirst: boolean;
+}
+
 function headerKey(value: string): string {
-  return normalizePersianText(value).replace(/ /g, '').replace(/\u200C/g, '').toLowerCase();
+  return normalizePersianText(value)
+    .replace(/[\s_\-\u200C:：]+/g, '')
+    .toLowerCase();
 }
 
 const METADATA_HEADER_BLACKLIST = [
@@ -33,48 +41,163 @@ const METADATA_HEADER_BLACKLIST = [
   'کلاس',
   'نیمسال',
   'وضعیت',
+  'ملی',
+  'radif',
+  'rowid',
+  'national',
+  'meli',
+  'melli',
 ] as const;
 
 function classifyHeader(raw: string): StudentColumn | null {
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.length > 35 || trimmed.includes(':')) return null;
+  const trimmed = raw.trim().replace(/[:：]+$/, '').trim();
+  if (!trimmed || trimmed.length > 45 || trimmed.includes(':') || trimmed.includes('：')) {
+    return null;
+  }
   const h = headerKey(trimmed);
   if (!h) return null;
   if (METADATA_HEADER_BLACKLIST.some((word) => h.includes(word))) {
     return null;
   }
-  if (['تماس', 'تلفن', 'موبایل', 'همراه', 'phone', 'mobile', 'tel'].some((k) => h.includes(k))) {
+  if (
+    ['تماس', 'تلفن', 'موبایل', 'همراه', 'phone', 'mobile', 'tel', 'cell'].some((k) =>
+      h.includes(k),
+    )
+  ) {
     return 'PHONE';
   }
   const nameMatches = h.match(/نام/g);
   const nameCount = nameMatches ? nameMatches.length : 0;
   if (
     h.includes('خانوادگی') ||
+    h.includes('فامیل') ||
+    h.includes('شهرت') ||
     h.includes('lastname') ||
     h.includes('surname') ||
-    h.includes('family')
+    h.includes('family') ||
+    h === 'lname' ||
+    h === 'famili' ||
+    h === 'famil'
   ) {
-    return nameCount >= 2 ? 'FULL' : 'LAST';
+    const hasFirstWord =
+      nameCount >= 2 || h.includes('اسم') || (h.includes('نام') && h.includes('فامیل'));
+    return hasFirstWord ? 'FULL' : 'LAST';
   }
-  if (h.includes('fullname')) return 'FULL';
-  if (h.includes('نام')) return h.includes('دانشجو') ? 'FULL' : 'FIRST';
-  if (h.includes('firstname') || h === 'name' || h.includes('first')) return 'FIRST';
-  if (['شماره', 'دانشجو', 'کد', 'شناسه', 'student', 'number', 'id'].some((k) => h.includes(k))) {
+  if (
+    h.includes('fullname') ||
+    h.includes('namefamily') ||
+    h.includes('stname') ||
+    h.includes('stdname') ||
+    h.includes('studentname')
+  ) {
+    return 'FULL';
+  }
+  if (h.includes('نام') || h === 'اسم' || h.startsWith('اسمدانشجو')) {
+    return h.includes('دانشجو') ? 'FULL' : 'FIRST';
+  }
+  if (
+    h.includes('firstname') ||
+    h === 'name' ||
+    h === 'fname' ||
+    h.includes('first')
+  ) {
+    return 'FIRST';
+  }
+  if (
+    [
+      'شماره',
+      'دانشجو',
+      'کد',
+      'شناسه',
+      'student',
+      'number',
+      'stno',
+      'stdno',
+      'stcode',
+      'stdcode',
+      'stuid',
+      'stdid',
+      'shomare',
+    ].some((k) => h.includes(k)) ||
+    h === 'id' ||
+    h === 'code'
+  ) {
     return 'NUMBER';
   }
   return null;
 }
 
-function mapHeader(header: string[]): Partial<Record<StudentColumn, number>> | null {
-  const map: Partial<Record<StudentColumn, number>> = {};
+function mapHeader(header: string[]): HeaderMapResult | null {
+  const cols: Partial<Record<StudentColumn, number>> = {};
+  let fullHeaderIsLastFirst = false;
+
   header.forEach((value, index) => {
     const col = classifyHeader(value);
-    if (col !== null && map[col] === undefined) {
-      map[col] = index;
+    if (col !== null && cols[col] === undefined) {
+      cols[col] = index;
+      if (col === 'FULL') {
+        const hk = headerKey(value);
+        fullHeaderIsLastFirst =
+          hk.startsWith('نامخانوادگی') || hk.startsWith('فامیل') || hk.startsWith('شهرت');
+      }
     }
   });
-  const hasName = map.FIRST !== undefined || map.LAST !== undefined || map.FULL !== undefined;
-  return map.NUMBER !== undefined && hasName ? map : null;
+
+  // If a separate LAST column exists (e.g., "نام خانوادگی") and "نام دانشجو" was tentatively
+  // marked FULL while FIRST is absent, treat "نام دانشجو" as FIRST.
+  if (cols.LAST !== undefined && cols.FIRST === undefined && cols.FULL !== undefined) {
+    const hk = headerKey(header[cols.FULL] ?? '');
+    const isCombinedFull =
+      hk.includes('خانوادگی') ||
+      hk.includes('فامیل') ||
+      hk.includes('family') ||
+      hk.includes('full');
+    if (!isCombinedFull) {
+      cols.FIRST = cols.FULL;
+      delete cols.FULL;
+    }
+  }
+
+  const hasName = cols.FIRST !== undefined || cols.LAST !== undefined || cols.FULL !== undefined;
+  return cols.NUMBER !== undefined && hasName ? { cols, fullHeaderIsLastFirst } : null;
+}
+
+function formatFullColumnToLastFirst(
+  rawFull: string,
+  headerIsLastFirst: boolean,
+): { firstName?: string; lastName?: string; name: string } {
+  const cleaned = normalizePersianText(rawFull);
+  if (!cleaned) return { name: '' };
+
+  // Handle "رضایی، علی" or "رضایی, علی"
+  const commaParts = cleaned
+    .split(/[،,]/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (commaParts.length === 2) {
+    const lastName = commaParts[0];
+    const firstName = commaParts[1];
+    return {
+      firstName,
+      lastName,
+      name: normalizePersianText(`${lastName} ${firstName}`),
+    };
+  }
+
+  if (!headerIsLastFirst) {
+    const words = cleaned.split(/\s+/).filter(Boolean);
+    if (words.length === 2) {
+      const firstName = words[0];
+      const lastName = words[1];
+      return {
+        firstName,
+        lastName,
+        name: normalizePersianText(`${lastName} ${firstName}`),
+      };
+    }
+  }
+
+  return { name: cleaned };
 }
 
 const PHONE_LIKE = /^\+?\d{9,13}$/;
@@ -82,9 +205,10 @@ const PHONE_LIKE = /^\+?\d{9,13}$/;
 function extractMappedStudents(
   dataRows: string[][],
   headerLen: number,
-  mapped: Partial<Record<StudentColumn, number>>,
+  mapped: HeaderMapResult,
   fromEnd: boolean,
 ): { parsed: ParsedStudent[]; skipped: number } {
+  const { cols, fullHeaderIsLastFirst } = mapped;
   const resolve = (row: string[], colIdx: number | undefined): string => {
     if (colIdx === undefined) return '';
     const idx = fromEnd ? row.length - 1 - (headerLen - 1 - colIdx) : colIdx;
@@ -96,13 +220,28 @@ function extractMappedStudents(
   let skipped = 0;
 
   for (const row of dataRows) {
-    const rawNumber = resolve(row, mapped.NUMBER);
+    const rawNumber = resolve(row, cols.NUMBER);
     const number = normalizeDigits(rawNumber).replace(/\s+/g, '');
-    const full = resolve(row, mapped.FULL);
-    const first = resolve(row, mapped.FIRST);
-    const last = resolve(row, mapped.LAST);
-    const name = normalizePersianText(full.trim().length > 0 ? full : `${first} ${last}`);
-    let phone = normalizeDigits(resolve(row, mapped.PHONE)).replace(/\s+/g, '');
+    const full = resolve(row, cols.FULL);
+    const first = normalizePersianText(resolve(row, cols.FIRST));
+    const last = normalizePersianText(resolve(row, cols.LAST));
+
+    let firstName: string | undefined;
+    let lastName: string | undefined;
+    let name = '';
+
+    if (last || first) {
+      firstName = first || undefined;
+      lastName = last || undefined;
+      name = normalizePersianText(`${last} ${first}`);
+    } else if (full.trim().length > 0) {
+      const formatted = formatFullColumnToLastFirst(full, fullHeaderIsLastFirst);
+      firstName = formatted.firstName;
+      lastName = formatted.lastName;
+      name = formatted.name;
+    }
+
+    let phone = normalizeDigits(resolve(row, cols.PHONE)).replace(/\s+/g, '');
 
     // Ignore non-student footer/sub-header rows (e.g. "ملاحظات : ..." or "1 2 3 ... 14")
     if (number.length === 0 && name.length === 0) continue;
@@ -116,7 +255,7 @@ function extractMappedStudents(
     if (/^9\d{9}$/.test(phone)) {
       phone = `0${phone}`;
     }
-    result.push({ number, name, phone });
+    result.push({ number, firstName, lastName, name, phone });
   }
 
   return { parsed: result, skipped };
@@ -126,7 +265,7 @@ export function parseStudentRows(rows: string[][]): { parsed: ParsedStudent[]; s
   if (rows.length === 0) return { parsed: [], skipped: 0 };
 
   let headerIdx = -1;
-  let mappedHeader: Partial<Record<StudentColumn, number>> | null = null;
+  let mappedHeader: HeaderMapResult | null = null;
   const scanLimit = Math.min(rows.length, 40);
 
   for (let i = 0; i < scanLimit; i++) {
@@ -152,8 +291,8 @@ export function parseStudentRows(rows: string[][]): { parsed: ParsedStudent[]; s
   const dataRows = hasHeader ? rows.slice(1) : rows;
 
   const numberIdx = 0;
-  let firstIdx: number | undefined = 1;
-  let lastIdx: number | undefined = 2;
+  let lastIdx: number | undefined = 1;
+  let firstIdx: number | undefined = 2;
   let fullIdx: number | undefined = undefined;
   let phoneIdx: number | undefined = 3;
 
@@ -168,8 +307,8 @@ export function parseStudentRows(rows: string[][]): { parsed: ParsedStudent[]; s
     third.length > 0 &&
     third.filter((v) => PHONE_LIKE.test(v)).length * 2 >= third.length
   ) {
-    firstIdx = undefined;
     lastIdx = undefined;
+    firstIdx = undefined;
     fullIdx = 1;
     phoneIdx = 2;
   }
@@ -182,9 +321,23 @@ export function parseStudentRows(rows: string[][]): { parsed: ParsedStudent[]; s
   for (const row of dataRows) {
     const number = normalizeDigits(cell(row, numberIdx)).replace(/\s+/g, '');
     const full = cell(row, fullIdx);
-    const name = normalizePersianText(
-      full.trim().length > 0 ? full : `${cell(row, firstIdx)} ${cell(row, lastIdx)}`,
-    );
+    const last = normalizePersianText(cell(row, lastIdx));
+    const first = normalizePersianText(cell(row, firstIdx));
+
+    let firstName: string | undefined;
+    let lastName: string | undefined;
+    let name = '';
+    if (full.trim().length > 0) {
+      const formatted = formatFullColumnToLastFirst(full, false);
+      firstName = formatted.firstName;
+      lastName = formatted.lastName;
+      name = formatted.name;
+    } else {
+      firstName = first || undefined;
+      lastName = last || undefined;
+      name = normalizePersianText(`${last} ${first}`);
+    }
+
     let phone = normalizeDigits(cell(row, phoneIdx)).replace(/\s+/g, '');
     if (number.length === 0 && name.length === 0) continue;
     if (number.length === 0 || name.length === 0) {
@@ -194,7 +347,7 @@ export function parseStudentRows(rows: string[][]): { parsed: ParsedStudent[]; s
     if (/^9\d{9}$/.test(phone)) {
       phone = `0${phone}`;
     }
-    result.push({ number, name, phone });
+    result.push({ number, firstName, lastName, name, phone });
   }
   return { parsed: result, skipped };
 }
@@ -382,18 +535,5 @@ export async function readStudentRowsFromXlsx(file: File): Promise<string[][]> {
 }
 
 export async function readStudentRowsFromFile(file: File): Promise<string[][]> {
-  const buffer = await file.arrayBuffer();
-  const bytes = new Uint8Array(buffer);
-  const isZip = bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b;
-  const headerAscii = new TextDecoder('latin1').decode(bytes.subarray(0, 64)).trimStart();
-  const isRtf = headerAscii.startsWith('{\\rtf');
-  const lowerName = file.name.toLowerCase();
-
-  if (isRtf || lowerName.endsWith('.rtf')) {
-    return readStudentRowsFromRtf(file);
-  }
-  if (isZip || lowerName.endsWith('.xlsx')) {
-    return readStudentRowsFromXlsx(file);
-  }
   return readStudentRowsFromXlsx(file);
 }

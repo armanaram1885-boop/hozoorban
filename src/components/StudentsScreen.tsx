@@ -1,7 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, GraduationCap, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { Course, Student, StudentReport } from '../types';
-import { normalizeDigits, normalizePersianText, toPersianDigits } from '../utils/persian';
+import {
+  formatCourseWithSchedule,
+  normalizeDigits,
+  normalizePersianText,
+  toPersianDigits,
+} from '../utils/persian';
 import { EmptyState, ModalDialog } from './CommonUI';
 
 interface StudentsScreenProps {
@@ -13,6 +18,7 @@ interface StudentsScreenProps {
   reports: StudentReport[];
   onAdd: () => void;
   onImportExcel: () => void;
+  onSelectStudent: (student: Student) => void;
   onEdit: (student: Student) => void;
   onRemove: (student: Student) => void;
 }
@@ -39,6 +45,7 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
   reports,
   onAdd,
   onImportExcel,
+  onSelectStudent,
   onEdit,
   onRemove,
 }) => {
@@ -87,10 +94,10 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
           onChange={(e) => onSelectCourse(Number(e.target.value))}
           className="flex-1 min-w-0 bg-transparent text-[14.5px] font-bold text-[#1D2228] focus:outline-none cursor-pointer"
         >
-          <option value={0}>همه‌ی کلاس‌ها ({toPersianDigits(courses.length)} درس)</option>
+          <option value={0}>همه‌ی کلاس‌ها ({toPersianDigits(courses.length)} کلاس)</option>
           {courses.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.title}
+              {formatCourseWithSchedule(c)}
             </option>
           ))}
         </select>
@@ -108,13 +115,13 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
         />
       </div>
 
-      {/* Full-width Soft Blue Excel / RTF Button */}
+      {/* Full-width Soft Blue Excel Button */}
       <button
         type="button"
         onClick={onImportExcel}
         className="w-full h-[46px] rounded-full bg-[#DCE4FF] hover:bg-[#ced9ff] text-[#1D2B4F] font-semibold text-[14.5px] flex items-center justify-center transition cursor-pointer"
       >
-        افزودن از اکسل یا RTF
+        افزودن از اکسل
       </button>
 
       {/* Student Cards */}
@@ -126,7 +133,7 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
                 ? 'هنوز دانشجویی ثبت نشده است'
                 : `در کلاس «${selectedCourseTitle}» دانشجویی ثبت نشده است`
             }
-            subtitle="با دکمه‌ی «+ دانشجو جدید» یا «افزودن از اکسل یا RTF» دانشجو اضافه کنید."
+            subtitle="با دکمه‌ی «+ دانشجو جدید» یا «افزودن از اکسل» دانشجو اضافه کنید."
           />
         </div>
       ) : filteredStudents.length === 0 ? (
@@ -147,7 +154,8 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
             return (
               <div
                 key={s.id}
-                className="rounded-[22px] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col gap-3"
+                onClick={() => onSelectStudent(s)}
+                className="rounded-[22px] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] border border-transparent hover:border-[#C7D2FE] flex flex-col gap-3 cursor-pointer transition"
               >
                 <div className="flex items-center gap-3">
                   <div
@@ -158,7 +166,9 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
                   </div>
 
                   <div className="flex-1 min-w-0">
-                    <p className="font-bold text-[17px] text-[#1D2228] truncate">{s.fullName}</p>
+                    <p className="font-bold text-[17px] text-[#1D2228] leading-snug">
+                      {s.fullName}
+                    </p>
                     <p className="text-[13px] text-gray-500 truncate mt-0.5">
                       شماره: {toPersianDigits(s.studentNumber)}
                       {s.phone ? ` · ${toPersianDigits(s.phone)}` : ''}
@@ -183,7 +193,10 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
                     <button
                       type="button"
                       aria-label="ویرایش دانشجو"
-                      onClick={() => onEdit(s)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEdit(s);
+                      }}
                       className="p-2 rounded-full hover:bg-black/5 text-gray-500 hover:text-[#1D2228] cursor-pointer transition"
                     >
                       <Pencil className="w-4 h-4" />
@@ -191,7 +204,10 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
                     <button
                       type="button"
                       aria-label="حذف دانشجو"
-                      onClick={() => setRemoveTarget(s)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRemoveTarget(s);
+                      }}
                       className="p-2 rounded-full hover:bg-[#FCE4EC] text-gray-400 hover:text-[#C23B58] cursor-pointer transition"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -240,7 +256,7 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
       <ModalDialog
         open={removeTarget !== null}
         onClose={() => setRemoveTarget(null)}
-        title={selectedCourseId === 0 ? 'حذف دانشجو' : 'حذف دانشجو از درس'}
+        title={selectedCourseId === 0 ? 'حذف دانشجو' : 'حذف دانشجو از کلاس'}
         actions={
           <>
             <button
@@ -266,7 +282,7 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
         <p className="text-gray-700 leading-relaxed">
           {selectedCourseId === 0
             ? `«${removeTarget?.fullName}» از همه‌ی کلاس‌ها و سوابق حضور و غیاب حذف می‌شود.`
-            : `«${removeTarget?.fullName}» از این درس و حضور و غیاب‌های ثبت‌شده‌اش در همین درس حذف می‌شود.`}
+            : `«${removeTarget?.fullName}» از این کلاس و حضور و غیاب‌های ثبت‌شده‌اش در همین کلاس حذف می‌شود.`}
         </p>
       </ModalDialog>
     </div>

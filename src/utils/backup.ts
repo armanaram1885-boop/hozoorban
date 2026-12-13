@@ -1,14 +1,21 @@
-import { Capacitor } from '@capacitor/core';
+import { migrateLegacyStudentToLastFirst } from '../data/store';
 import { BackupPayload, HozorbanDatabaseState } from '../types';
+import {
+  saveBinaryToAndroidDocuments,
+  saveBinaryWithLocationChoice,
+  utf8ToBytes,
+} from './fileSave';
 import { persianDate } from './persian';
 
 const BACKUP_FORMAT = 'hozorban-backup';
 const BACKUP_VERSION = 1;
+const NAME_ORDER_VERSION = 2;
 
 export function createBackupJson(state: HozorbanDatabaseState): string {
   const payload: BackupPayload = {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
+    nameOrderVersion: NAME_ORDER_VERSION,
     exportedAt: Date.now(),
     courses: state.courses,
     students: state.students,
@@ -19,28 +26,32 @@ export function createBackupJson(state: HozorbanDatabaseState): string {
   return JSON.stringify(payload);
 }
 
-export function downloadBackupFile(state: HozorbanDatabaseState): void {
-  const json = createBackupJson(state);
-  const filename = `hozorban-backup-${persianDate(Date.now()).replace(/\//g, '-')}.json`;
-  const mimeType = 'application/json;charset=utf-8';
+function buildBackupFilename(): string {
+  return `hozorban-backup-${persianDate(Date.now()).replace(/\//g, '-')}.json`;
+}
 
-  if (Capacitor.isNativePlatform() && typeof navigator.share === 'function') {
-    const file = new File([json], filename, { type: mimeType });
-    if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-      void navigator.share({ files: [file], title: filename }).catch(() => {});
-      return;
-    }
-  }
+export async function saveBackupWithLocationPicker(
+  state: HozorbanDatabaseState,
+): Promise<{ status: 'saved' | 'cancelled'; filename: string }> {
+  const filename = buildBackupFilename();
+  const bytes = utf8ToBytes(createBackupJson(state));
+  const status = await saveBinaryWithLocationChoice({
+    filename,
+    bytes,
+    mimeType: 'application/json;charset=utf-8',
+    extension: 'json',
+    description: 'فایل پشتیبان حضوربان (JSON)',
+    dialogTitle: 'فایل پشتیبان را کجا ذخیره می‌کنید؟',
+  });
+  return { status, filename };
+}
 
-  const blob = new Blob([json], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+export async function saveBackupToDocumentsFolder(
+  state: HozorbanDatabaseState,
+): Promise<string> {
+  const filename = buildBackupFilename();
+  const bytes = utf8ToBytes(createBackupJson(state));
+  return saveBinaryToAndroidDocuments(filename, bytes);
 }
 
 export function parseBackupFileText(text: string): {
@@ -67,12 +78,20 @@ export function parseBackupFileText(text: string): {
     classTime: String(c.classTime ?? ''),
   }));
 
-  const students = (root.students ?? []).map((s) => ({
-    id: Number(s.id),
-    studentNumber: String(s.studentNumber),
-    fullName: String(s.fullName),
-    phone: String(s.phone ?? ''),
-  }));
+  const hasLastFirstOrder =
+    typeof root.nameOrderVersion === 'number' && root.nameOrderVersion >= NAME_ORDER_VERSION;
+
+  const students = (root.students ?? []).map((s) => {
+    const base = {
+      id: Number(s.id),
+      studentNumber: String(s.studentNumber),
+      ...(s.firstName ? { firstName: String(s.firstName) } : {}),
+      ...(s.lastName ? { lastName: String(s.lastName) } : {}),
+      fullName: String(s.fullName),
+      phone: String(s.phone ?? ''),
+    };
+    return hasLastFirstOrder ? base : migrateLegacyStudentToLastFirst(base);
+  });
 
   const courseStudents = (root.courseStudents ?? []).map((ref) => ({
     courseId: Number(ref.courseId),
@@ -102,6 +121,6 @@ export function parseBackupFileText(text: string): {
 
   return {
     state: { courses, students, courseStudents, sessions, attendance },
-    summary: `بازیابی انجام شد: ${courses.length} درس، ${students.length} دانشجو، ${sessions.length} جلسه.`,
+    summary: `بازیابی انجام شد: ${courses.length} کلاس، ${students.length} دانشجو، ${sessions.length} جلسه.`,
   };
 }
