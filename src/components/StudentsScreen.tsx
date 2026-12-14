@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, GraduationCap, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { Check, Download, GraduationCap, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import { Course, Student, StudentReport } from '../types';
 import {
   formatCourseWithSchedule,
@@ -18,6 +18,7 @@ interface StudentsScreenProps {
   reports: StudentReport[];
   onAdd: () => void;
   onImportExcel: () => void;
+  onDownloadExcelTemplate: () => void;
   onSelectStudent: (student: Student) => void;
   onEdit: (student: Student) => void;
   onRemove: (student: Student) => void;
@@ -38,6 +39,7 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
   reports,
   onAdd,
   onImportExcel,
+  onDownloadExcelTemplate,
   onSelectStudent,
   onEdit,
   onRemove,
@@ -108,14 +110,26 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
         />
       </div>
 
-      {/* Full-width Soft Blue Excel Button */}
-      <button
-        type="button"
-        onClick={onImportExcel}
-        className="w-full h-[46px] rounded-full bg-[#DCE4FF] hover:bg-[#ced9ff] text-[#1D2B4F] font-semibold text-[14.5px] flex items-center justify-center transition cursor-pointer"
-      >
-        افزودن از اکسل
-      </button>
+      {/* Excel Import & Standard Empty Template Row */}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onImportExcel}
+          className="flex-1 h-[46px] rounded-full bg-[#DCE4FF] hover:bg-[#ced9ff] text-[#1D2B4F] font-semibold text-[14px] flex items-center justify-center gap-1.5 transition cursor-pointer"
+        >
+          <Upload className="w-4 h-4 shrink-0" />
+          <span>افزودن از اکسل</span>
+        </button>
+        <button
+          type="button"
+          onClick={onDownloadExcelTemplate}
+          className="h-[46px] px-4 rounded-full bg-white hover:bg-[#F0F4FF] border border-[#C7D4FA] text-[#1D2B4F] font-semibold text-[13px] flex items-center justify-center gap-1.5 shrink-0 transition cursor-pointer"
+          title="دانلود فایل خالی اکسل استاندارد"
+        >
+          <Download className="w-4 h-4 text-[#1E7E52] shrink-0" />
+          <span>نمونه اکسل</span>
+        </button>
+      </div>
 
       {/* Student Cards */}
       {students.length === 0 ? (

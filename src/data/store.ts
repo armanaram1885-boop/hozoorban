@@ -130,7 +130,7 @@ export function addCourseToState(
     course,
     state: {
       ...state,
-      courses: [course, ...state.courses],
+      courses: [...state.courses, course],
     },
   };
 }
@@ -340,7 +340,7 @@ export function saveSessionAndAttendance(
 }
 
 export function getCoursesSorted(state: HozorbanDatabaseState): Course[] {
-  return [...state.courses].sort((a, b) => b.createdAt - a.createdAt);
+  return [...state.courses].sort((a, b) => a.createdAt - b.createdAt || a.id - b.id);
 }
 
 export function getStudentsForCourse(state: HozorbanDatabaseState, courseId: number): Student[] {

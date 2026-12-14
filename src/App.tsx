@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   BarChart2,
+  Download,
   FileText,
   FolderDown,
   FolderOpen,
@@ -51,6 +52,7 @@ import {
   SavedAndroidBackupFile,
 } from './utils/backup';
 import { parseStudentRows, readStudentRowsFromFile } from './utils/excelImport';
+import { exportStudentsTemplateExcel } from './utils/reportExport';
 import {
   formatCourseWithSchedule,
   jalaliToMillis,
@@ -642,6 +644,20 @@ export function App() {
     }
   };
 
+  const handleDownloadExcelTemplate = async () => {
+    try {
+      const status = await exportStudentsTemplateExcel();
+      if (status === 'saved') {
+        setMessage(
+          'فایل خالی اکسل استاندارد (hozorban-students-template.xlsx) با ستون‌های «کد دانشجو، نام خانوادگی، نام، شماره تماس» آماده و ذخیره شد.',
+        );
+      }
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : '';
+      setMessage(`ایجاد فایل نمونه اکسل ناموفق بود${errMsg ? `: ${errMsg}` : '.'}`);
+    }
+  };
+
   return (
     <div className="min-h-screen w-full bg-[#ECEFF4] flex justify-center">
       <div className="w-full max-w-[540px] min-h-screen bg-[#F5F6F8] flex flex-col shadow-lg relative">
@@ -897,6 +913,7 @@ export function App() {
               }}
               onAddStudentClick={() => setShowStudentDialog(true)}
               onImportExcelClick={() => excelInputRef.current?.click()}
+              onDownloadExcelTemplate={() => void handleDownloadExcelTemplate()}
               onEditStudent={openEditStudentDialog}
               onRemoveStudent={(s) =>
                 setDb((prev) => removeStudentFromCourseState(prev, selectedCourse.id, s.id))
@@ -956,6 +973,7 @@ export function App() {
                   setShowExcelCoursePick(true);
                 }
               }}
+              onDownloadExcelTemplate={() => void handleDownloadExcelTemplate()}
               onSelectStudent={(s) => {
                 setDetailStudentId(s.id);
                 setPage('student-detail');
@@ -1604,6 +1622,14 @@ export function App() {
           title="انتخاب کلاس برای ورود فایل"
           actions={
             <>
+              <button
+                type="button"
+                onClick={() => void handleDownloadExcelTemplate()}
+                className="px-3 py-2 rounded-xl text-[13px] font-semibold text-[#23408E] hover:bg-[#EEF2FF] cursor-pointer ml-auto flex items-center gap-1"
+              >
+                <Download className="w-4 h-4" />
+                <span>فایل نمونه خالی</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setShowExcelCoursePick(false)}

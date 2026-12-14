@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Download,
   MessageSquare,
   Pencil,
   Plus,
@@ -42,6 +43,7 @@ interface CourseAttendanceScreenProps {
   onNewSessionClick: () => void;
   onAddStudentClick: () => void;
   onImportExcelClick: () => void;
+  onDownloadExcelTemplate: () => void;
   onEditStudent: (student: Student) => void;
   onRemoveStudent: (student: Student) => void;
   onSwapNamesOrder: () => void;
@@ -71,6 +73,7 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
   onNewSessionClick,
   onAddStudentClick,
   onImportExcelClick,
+  onDownloadExcelTemplate,
   onEditStudent,
   onRemoveStudent,
   onSwapNamesOrder,
@@ -284,14 +287,24 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
             <rect x="128" y="76" width="38" height="18" rx="9" fill="#F29EB0" />
           </svg>
 
-          <button
-            type="button"
-            onClick={onImportExcelClick}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-gray-200 text-[#1E7E52] text-[13px] font-semibold hover:bg-[#F8FBF9] shadow-xs cursor-pointer transition"
-          >
-            <Upload className="w-4 h-4" />
-            <span>ورود دانشجویان از اکسل</span>
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={onImportExcelClick}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-gray-200 text-[#1E7E52] text-[13px] font-semibold hover:bg-[#F8FBF9] shadow-xs cursor-pointer transition"
+            >
+              <Upload className="w-4 h-4" />
+              <span>ورود دانشجویان از اکسل</span>
+            </button>
+            <button
+              type="button"
+              onClick={onDownloadExcelTemplate}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EEF2FF] border border-[#CFDDFF] text-[#23408E] text-[13px] font-semibold hover:bg-[#DCE4FF] shadow-xs cursor-pointer transition"
+            >
+              <Download className="w-4 h-4" />
+              <span>فایل نمونه اکسل</span>
+            </button>
+          </div>
         </div>
       ) : (
         <>
@@ -464,6 +477,15 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>ورود از اکسل</span>
+              </button>
+              <button
+                type="button"
+                onClick={onDownloadExcelTemplate}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-gray-200 text-[#23408E] text-[12px] font-medium hover:bg-[#EEF2FF] cursor-pointer transition"
+                title="دانلود فایل خالی اکسل استاندارد برای ورود دانشجویان"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>نمونه اکسل</span>
               </button>
               <button
                 type="button"

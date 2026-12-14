@@ -838,3 +838,119 @@ export async function exportTimelineReportPdf(
     dialogTitle: 'ذخیره یا اشتراک‌گذاری PDF گزارش زمانی',
   });
 }
+
+export async function buildStudentTemplateXlsxBytes(): Promise<Uint8Array> {
+  const zip = new JSZip();
+
+  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>`;
+
+  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+
+  const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+
+  const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    <sheet name="${xmlEscape(sanitizeSheetTitle('لیست دانشجویان'))}" sheetId="1" r:id="rId1"/>
+  </sheets>
+</workbook>`;
+
+  // Styles: 0=default, 1=header, 2=text(@) center, 3=text(@) right
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="2">
+    <font><sz val="11"/><name val="Tahoma"/></font>
+    <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Tahoma"/></font>
+  </fonts>
+  <fills count="3">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF1D2B4F"/></patternFill></fill>
+  </fills>
+  <borders count="2">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FFD0D7E2"/></left>
+      <right style="thin"><color rgb="FFD0D7E2"/></right>
+      <top style="thin"><color rgb="FFD0D7E2"/></top>
+      <bottom style="thin"><color rgb="FFD0D7E2"/></bottom>
+      <diagonal/>
+    </border>
+  </borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="4">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1" readingOrder="2"/></xf>
+    <xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="2"/></xf>
+    <xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" readingOrder="2"/></xf>
+  </cellXfs>
+</styleSheet>`;
+
+  const headers = ['کد دانشجو', 'نام خانوادگی', 'نام', 'شماره تماس'];
+  const headerCells = headers
+    .map(
+      (title, idx) =>
+        `<c r="${colRef(idx)}1" t="inlineStr" s="1"><is><t>${xmlEscape(title)}</t></is></c>`,
+    )
+    .join('');
+
+  const rowsXml: string[] = [`<row r="1" ht="28" customHeight="1">${headerCells}</row>`];
+  for (let r = 2; r <= 60; r++) {
+    rowsXml.push(
+      `<row r="${r}" ht="22" customHeight="1"><c r="A${r}" s="2"/><c r="B${r}" s="3"/><c r="C${r}" s="3"/><c r="D${r}" s="2"/></row>`,
+    );
+  }
+
+  const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetViews>
+    <sheetView tabSelected="1" rightToLeft="1" workbookViewId="0">
+      <pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>
+    </sheetView>
+  </sheetViews>
+  <cols>
+    <col min="1" max="1" width="20" style="2" customWidth="1"/>
+    <col min="2" max="2" width="24" style="3" customWidth="1"/>
+    <col min="3" max="3" width="20" style="3" customWidth="1"/>
+    <col min="4" max="4" width="20" style="2" customWidth="1"/>
+  </cols>
+  <sheetData>${rowsXml.join('')}</sheetData>
+</worksheet>`;
+
+  zip.file('[Content_Types].xml', contentTypesXml);
+  zip.file('_rels/.rels', rootRelsXml);
+  zip.file('xl/_rels/workbook.xml.rels', workbookRelsXml);
+  zip.file('xl/workbook.xml', workbookXml);
+  zip.file('xl/styles.xml', stylesXml);
+  zip.file('xl/worksheets/sheet1.xml', sheetXml);
+
+  return zip.generateAsync({ type: 'uint8array' });
+}
+
+export async function exportStudentsTemplateExcel(): Promise<'saved' | 'cancelled'> {
+  const bytes = await buildStudentTemplateXlsxBytes();
+  return saveBinaryWithLocationChoice({
+    filename: 'hozorban-students-template.xlsx',
+    bytes,
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    extension: 'xlsx',
+    description: 'فایل نمونه اکسل استاندارد دانشجویان (XLSX)',
+    dialogTitle: 'فایل نمونه اکسل را کجا ذخیره می‌کنید؟',
+    pickerId: 'hozorban-excel-template',
+    startIn: 'documents',
+  });
+}
