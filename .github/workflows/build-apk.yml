@@ -107,6 +107,42 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: hozorban-gradle-${{ hashFiles('package.json', 'package-lock.json') }}
+          restore-keys: |
+            hozorban-gradle-
+
+      - name: Configure Gradle Maven Central mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle <<'EOF'
+          void rewriteRepos(def repos) {
+              repos.all { repo ->
+                  if (repo instanceof MavenArtifactRepository) {
+                      def u = repo.url.toString()
+                      if (u.startsWith('https://repo.maven.apache.org/maven2') || u.startsWith('https://repo1.maven.org/maven2')) {
+                          repo.url = uri('https://maven-central.storage-download.googleapis.com/maven2')
+                      }
+                  }
+              }
+          }
+
+          gradle.settingsEvaluated { settings ->
+              rewriteRepos(settings.pluginManagement.repositories)
+              rewriteRepos(settings.dependencyResolutionManagement.repositories)
+          }
+
+          gradle.beforeProject { proj ->
+              rewriteRepos(proj.buildscript.repositories)
+              rewriteRepos(proj.repositories)
+          }
+          EOF
+
       # --- بخش جدید برای امضای دیجیتال اضافه شد ---
       - name: Decode Keystore
         run: |
@@ -117,11 +153,21 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease \
-            -Pandroid.injected.signing.store.file=$PWD/app/hoozboran-release.jks \
-            -Pandroid.injected.signing.store.password=${{ secrets.KEYSTORE_PASSWORD }} \
-            -Pandroid.injected.signing.key.alias=${{ secrets.KEY_ALIAS }} \
-            -Pandroid.injected.signing.key.password=${{ secrets.KEY_PASSWORD }}
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt $attempt..."
+            if ./gradlew assembleRelease --max-workers=2 \
+              -Dorg.gradle.internal.http.connectionTimeout=60000 \
+              -Dorg.gradle.internal.http.socketTimeout=60000 \
+              -Pandroid.injected.signing.store.file=$PWD/app/hoozboran-release.jks \
+              -Pandroid.injected.signing.store.password=${{ secrets.KEYSTORE_PASSWORD }} \
+              -Pandroid.injected.signing.key.alias=${{ secrets.KEY_ALIAS }} \
+              -Pandroid.injected.signing.key.password=${{ secrets.KEY_PASSWORD }}; then
+              exit 0
+            fi
+            echo "Gradle build attempt $attempt failed; waiting 15s before retry..."
+            sleep 15
+          done
+          exit 1
       # ------------------------------------------
 
       - name: Prepare APK artifact
