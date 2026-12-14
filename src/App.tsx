@@ -1868,7 +1868,9 @@ export function App() {
             </div>
             <div className="flex items-center justify-between px-1 text-[13px]">
               <span className="text-gray-500">نسخه برنامه:</span>
-              <span className="font-semibold text-gray-700">۱.۳.۱</span>
+              <span className="font-semibold text-gray-700">
+                {toPersianDigits(import.meta.env.VITE_APP_VERSION || '2')}
+              </span>
             </div>
           </div>
         </ModalDialog>
