@@ -665,7 +665,7 @@ export function App() {
         <input
           ref={excelInputRef}
           type="file"
-          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,*/*"
+          accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,*/*"
           className="hidden"
           onChange={handleExcelFile}
         />

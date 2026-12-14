@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import * as XLSX from 'xlsx';
 import { normalizeDigits, normalizePersianText } from './persian';
 
 export interface ParsedStudent {
@@ -535,5 +536,22 @@ export async function readStudentRowsFromXlsx(file: File): Promise<string[][]> {
 }
 
 export async function readStudentRowsFromFile(file: File): Promise<string[][]> {
-  return readStudentRowsFromXlsx(file);
+  try {
+    return await readStudentRowsFromXlsx(file);
+  } catch {
+    const buffer = await file.arrayBuffer();
+    const workbook = XLSX.read(buffer, { type: 'array' });
+    const firstSheet = workbook.SheetNames[0];
+    if (!firstSheet) {
+      throw new Error('فایل اکسل خالی یا نامعتبر است.');
+    }
+    const rawRows = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets[firstSheet], {
+      header: 1,
+      raw: false,
+      defval: '',
+    });
+    return rawRows.map((row) =>
+      Array.isArray(row) ? row.map((cell) => String(cell ?? '')) : [],
+    );
+  }
 }

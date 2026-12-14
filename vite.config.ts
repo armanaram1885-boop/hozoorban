@@ -43,6 +43,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        navigateFallbackDenylist: [/\.xlsx$/i, /\.pdf$/i, /\.json$/i],
       },
       devOptions: {
         enabled: true,

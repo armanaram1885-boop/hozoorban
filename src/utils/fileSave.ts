@@ -109,6 +109,7 @@ type ShowSaveFilePickerFn = (options?: {
   id?: string;
   startIn?: PickerStartIn;
   suggestedName?: string;
+  excludeAcceptAllOption?: boolean;
   types?: Array<{
     description?: string;
     accept: Record<string, string[]>;
@@ -175,6 +176,7 @@ export async function saveBinaryWithLocationChoice(options: {
           id: options.pickerId,
           startIn: options.startIn,
           suggestedName: safeName,
+          excludeAcceptAllOption: true,
           types: [
             {
               description: options.description,
@@ -227,7 +229,7 @@ export async function saveBinaryWithLocationChoice(options: {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 
   if (options.trackAsBackup) {
     recordLastBackupMeta({

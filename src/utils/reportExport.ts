@@ -49,7 +49,7 @@ function sanitizeFileSlug(name: string): string {
     .replace(/\s+/g, '-');
 }
 
-async function buildXlsxBytes(options: {
+export async function buildXlsxBytes(options: {
   sheetName: string;
   titleLine: string;
   subtitleLine: string;
@@ -80,6 +80,9 @@ async function buildXlsxBytes(options: {
 
   const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <bookViews>
+    <workbookView xWindow="0" yWindow="0" windowWidth="24000" windowHeight="15000"/>
+  </bookViews>
   <sheets>
     <sheet name="${xmlEscape(sanitizeSheetTitle(options.sheetName))}" sheetId="1" r:id="rId1"/>
   </sheets>
@@ -120,6 +123,11 @@ async function buildXlsxBytes(options: {
     <xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1" readingOrder="2"/></xf>
     <xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1" readingOrder="2"/></xf>
   </cellXfs>
+  <cellStyles count="1">
+    <cellStyle name="Normal" xfId="0" builtinId="0"/>
+  </cellStyles>
+  <dxfs count="0"/>
+  <tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>
 </styleSheet>`;
 
   const colsXml = options.columns
@@ -132,14 +140,26 @@ async function buildXlsxBytes(options: {
   const lastCol = colRef(Math.max(0, options.columns.length - 1));
   const rowXmlParts: string[] = [];
 
-  // Row 1: Title
-  rowXmlParts.push(
-    `<row r="1" ht="28" customHeight="1"><c r="A1" t="inlineStr" s="1"><is><t>${xmlEscape(sanitizeSheetValue(options.titleLine))}</t></is></c></row>`,
-  );
+  // Row 1: Title (fill merged span cells so borders render cleanly across merged range)
+  const titleSpanCells = options.columns
+    .map((_, idx) =>
+      idx === 0
+        ? `<c r="A1" t="inlineStr" s="1"><is><t>${xmlEscape(sanitizeSheetValue(options.titleLine))}</t></is></c>`
+        : `<c r="${colRef(idx)}1" s="1"/>`,
+    )
+    .join('');
+  rowXmlParts.push(`<row r="1" ht="28" customHeight="1">${titleSpanCells}</row>`);
+
   // Row 2: Subtitle
-  rowXmlParts.push(
-    `<row r="2" ht="22" customHeight="1"><c r="A2" t="inlineStr" s="3"><is><t>${xmlEscape(sanitizeSheetValue(options.subtitleLine))}</t></is></c></row>`,
-  );
+  const subtitleSpanCells = options.columns
+    .map((_, idx) =>
+      idx === 0
+        ? `<c r="A2" t="inlineStr" s="3"><is><t>${xmlEscape(sanitizeSheetValue(options.subtitleLine))}</t></is></c>`
+        : `<c r="${colRef(idx)}2" s="3"/>`,
+    )
+    .join('');
+  rowXmlParts.push(`<row r="2" ht="22" customHeight="1">${subtitleSpanCells}</row>`);
+
   // Row 3: Blank spacer
   rowXmlParts.push(`<row r="3" ht="10" customHeight="1"/>`);
 
@@ -167,6 +187,7 @@ async function buildXlsxBytes(options: {
     rowXmlParts.push(`<row r="${excelRowNum}">${cellsXml}</row>`);
   });
 
+  const lastRowNum = Math.max(4, options.rows.length + 4);
   const mergeCellsXml =
     options.columns.length > 1
       ? `<mergeCells count="2"><mergeCell ref="A1:${lastCol}1"/><mergeCell ref="A2:${lastCol}2"/></mergeCells>`
@@ -174,9 +195,13 @@ async function buildXlsxBytes(options: {
 
   const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <dimension ref="A1:${lastCol}${lastRowNum}"/>
   <sheetViews>
-    <sheetView tabSelected="1" rightToLeft="1" workbookViewId="0"/>
+    <sheetView tabSelected="1" rightToLeft="1" workbookViewId="0">
+      <selection activeCell="A1" sqref="A1"/>
+    </sheetView>
   </sheetViews>
+  <sheetFormatPr defaultRowHeight="15"/>
   <cols>${colsXml}</cols>
   <sheetData>${rowXmlParts.join('')}</sheetData>
   ${mergeCellsXml}
@@ -189,7 +214,11 @@ async function buildXlsxBytes(options: {
   zip.file('xl/styles.xml', stylesXml);
   zip.file('xl/worksheets/sheet1.xml', sheetXml);
 
-  return zip.generateAsync({ type: 'uint8array' });
+  return zip.generateAsync({
+    type: 'uint8array',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+  });
 }
 
 function wrapRtlLines(
@@ -843,8 +872,8 @@ export async function buildStudentTemplateXlsxBytes(): Promise<Uint8Array> {
   const zip = new JSZip();
 
   const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.relationships+xml"/>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
@@ -864,6 +893,9 @@ export async function buildStudentTemplateXlsxBytes(): Promise<Uint8Array> {
 
   const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <bookViews>
+    <workbookView xWindow="0" yWindow="0" windowWidth="24000" windowHeight="15000"/>
+  </bookViews>
   <sheets>
     <sheet name="${xmlEscape(sanitizeSheetTitle('لیست دانشجویان'))}" sheetId="1" r:id="rId1"/>
   </sheets>
@@ -898,6 +930,11 @@ export async function buildStudentTemplateXlsxBytes(): Promise<Uint8Array> {
     <xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" readingOrder="2"/></xf>
     <xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" readingOrder="2"/></xf>
   </cellXfs>
+  <cellStyles count="1">
+    <cellStyle name="Normal" xfId="0" builtinId="0"/>
+  </cellStyles>
+  <dxfs count="0"/>
+  <tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>
 </styleSheet>`;
 
   const headers = ['کد دانشجو', 'نام خانوادگی', 'نام', 'شماره تماس'];
@@ -917,11 +954,14 @@ export async function buildStudentTemplateXlsxBytes(): Promise<Uint8Array> {
 
   const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <dimension ref="A1:D60"/>
   <sheetViews>
     <sheetView tabSelected="1" rightToLeft="1" workbookViewId="0">
       <pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>
+      <selection pane="bottomLeft" activeCell="A2" sqref="A2"/>
     </sheetView>
   </sheetViews>
+  <sheetFormatPr defaultRowHeight="15"/>
   <cols>
     <col min="1" max="1" width="20" style="2" customWidth="1"/>
     <col min="2" max="2" width="24" style="3" customWidth="1"/>
@@ -938,7 +978,11 @@ export async function buildStudentTemplateXlsxBytes(): Promise<Uint8Array> {
   zip.file('xl/styles.xml', stylesXml);
   zip.file('xl/worksheets/sheet1.xml', sheetXml);
 
-  return zip.generateAsync({ type: 'uint8array' });
+  return zip.generateAsync({
+    type: 'uint8array',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+  });
 }
 
 export async function exportStudentsTemplateExcel(): Promise<'saved' | 'cancelled'> {
