@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   BarChart2,
+  Check,
   Download,
   FileText,
   FolderDown,
@@ -112,6 +113,7 @@ export function App() {
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
   const [draftMillis, setDraftMillis] = useState<number>(0);
   const [draftNote, setDraftNote] = useState<string>('');
+  const [draftSeq, setDraftSeq] = useState<number>(0);
   const [attendanceDirty, setAttendanceDirty] = useState<boolean>(false);
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -299,10 +301,11 @@ export function App() {
     return sessions.find((s) => s.id === activeSessionId) ?? null;
   }, [selectedCourse, activeSessionId, nextSessionNumber, draftMillis, draftNote, sessions]);
 
+  const activeSessionIdVal = activeSession?.id ?? null;
   const initialAttendanceRecords = useMemo(() => {
-    if (!activeSession || activeSession.id === 0) return [];
-    return getAttendanceForSession(db, activeSession.id);
-  }, [db, activeSession]);
+    if (!activeSessionIdVal || activeSessionIdVal === 0) return [];
+    return getAttendanceForSession(db, activeSessionIdVal);
+  }, [db.attendance, activeSessionIdVal]);
 
   const guarded = (action: () => void) => {
     if (page === 'course' && attendanceDirty) {
@@ -659,8 +662,8 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#ECEFF4] flex justify-center">
-      <div className="w-full max-w-[540px] min-h-screen bg-[#F5F6F8] flex flex-col shadow-lg relative">
+    <div className="min-h-screen w-full bg-[#E2E8F0] flex justify-center">
+      <div className="w-full max-w-[540px] min-h-screen bg-[#F8FAFC] flex flex-col shadow-lg relative">
         {/* Hidden file pickers */}
         <input
           ref={excelInputRef}
@@ -677,78 +680,170 @@ export function App() {
           onChange={handleBackupImportFile}
         />
 
-        {/* Clean Light TopAppBar */}
-        <header className="sticky top-0 z-30 min-h-[64px] px-3 py-1 bg-[#F5F6F8]/95 backdrop-blur flex items-center justify-between text-[#1D2228] shrink-0">
+        {/* Clean White TopAppBar */}
+        <header className="sticky top-0 z-30 min-h-[60px] px-4 py-1.5 bg-white/95 backdrop-blur border-b border-slate-200/80 flex items-center justify-between text-[#0F172A] shrink-0">
           {page === 'home' ? (
             <>
-              <div className="relative w-10 flex justify-start">
-                <button
-                  type="button"
-                  aria-label="گزینه‌ها"
-                  onClick={() => setMenuOpen((o) => !o)}
-                  className="p-2 rounded-full hover:bg-black/5 cursor-pointer transition"
-                >
-                  <MoreVertical className="w-5 h-5 text-[#1D2228]" />
-                </button>
-                {menuOpen && (
-                  <>
-                    <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-                    <div className="absolute right-0 top-11 w-60 rounded-2xl bg-white text-[#20252B] shadow-xl py-1.5 z-50 border border-gray-100">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          setShowBackupDialog(true);
-                        }}
-                        className="w-full text-right px-4 py-2.5 text-[14px] hover:bg-[#F5F6F8] cursor-pointer"
-                      >
-                        پشتیبان‌گیری از همه داده‌ها
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          void openRestoreDialog();
-                        }}
-                        className="w-full text-right px-4 py-2.5 text-[14px] hover:bg-[#F5F6F8] cursor-pointer"
-                      >
-                        بازیابی از فایل پشتیبان
-                      </button>
-                      <div className="my-1 border-t border-gray-100" />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          setShowAboutDialog(true);
-                        }}
-                        className="w-full text-right px-4 py-2.5 text-[14px] text-[#1D2B4F] font-medium hover:bg-[#F5F6F8] cursor-pointer flex items-center gap-2"
-                      >
-                        <Info className="w-4 h-4 text-[#3955B2] shrink-0" />
-                        <span>درباره برنامه و سازنده</span>
-                      </button>
-                    </div>
-                  </>
-                )}
+              <div className="flex items-center gap-2.5 select-none">
+                <img
+                  src="/pwa-192x192.png"
+                  alt="حضوربان"
+                  className="w-9 h-9 rounded-[11px] object-cover shrink-0 shadow-xs border border-slate-200/80"
+                />
+                <h1 className="text-[22px] leading-tight font-extrabold text-black tracking-tight">
+                  حضوربان
+                </h1>
               </div>
 
-              <h1 className="font-calligraphy text-[30px] leading-[1.35] font-normal text-[#1D2228] pt-0.5 select-none">
-                حضوربان
-              </h1>
-
-              <div className="min-w-10 flex justify-end">
+              <div className="flex items-center gap-1">
                 <PWAInstallButton />
+                <div className="relative flex justify-end">
+                  <button
+                    type="button"
+                    aria-label="گزینه‌ها"
+                    onClick={() => setMenuOpen((o) => !o)}
+                    className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
+                  >
+                    <MoreVertical className="w-5 h-5" />
+                  </button>
+                  {menuOpen && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
+                      <div className="absolute left-0 top-11 w-60 rounded-2xl bg-white text-[#0F172A] shadow-xl py-1.5 z-50 border border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setShowBackupDialog(true);
+                          }}
+                          className="w-full text-right px-4 py-2.5 text-[14px] hover:bg-[#F8FAFC] cursor-pointer"
+                        >
+                          پشتیبان‌گیری از همه داده‌ها
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            void openRestoreDialog();
+                          }}
+                          className="w-full text-right px-4 py-2.5 text-[14px] hover:bg-[#F8FAFC] cursor-pointer"
+                        >
+                          بازیابی از فایل پشتیبان
+                        </button>
+                        <div className="my-1 border-t border-slate-100" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setShowAboutDialog(true);
+                          }}
+                          className="w-full text-right px-4 py-2.5 text-[14px] text-[#0F172A] font-medium hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2"
+                        >
+                          <Info className="w-4 h-4 text-[#0F766E] shrink-0" />
+                          <span>درباره برنامه و سازنده</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            </>
+          ) : page === 'course' && activeSession ? (
+            <>
+              <div className="flex items-center gap-1.5 min-w-0">
+                {activeCourseForEdit && (
+                  <button
+                    type="button"
+                    aria-label="ویرایش کلاس"
+                    onClick={() => {
+                      setCourseModalTarget(activeCourseForEdit);
+                      setCourseName(activeCourseForEdit.title);
+                      setCourseDescription(activeCourseForEdit.description);
+                      setCourseWeekday(activeCourseForEdit.weekday);
+                      setCourseTime(activeCourseForEdit.classTime);
+                      setCourseActiveEdit(activeCourseForEdit.isActive);
+                      setShowEditCourseDialog(true);
+                    }}
+                    className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition shrink-0"
+                  >
+                    <Pencil className="w-[18px] h-[18px]" strokeWidth={1.9} />
+                  </button>
+                )}
+                <h1 className="text-[18px] font-extrabold text-[#0F172A] truncate">
+                  {selectedCourse?.title ?? 'حضوربان'}
+                </h1>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                {students.length > 0 && (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setBulkMenuOpen((o) => !o)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl hover:bg-[#F0FDFA] text-[13px] font-bold text-[#0F766E] cursor-pointer whitespace-nowrap transition"
+                    >
+                      <Check className="w-4 h-4" strokeWidth={2.5} />
+                      <span>ثبت همه</span>
+                    </button>
+                    {bulkMenuOpen && (
+                      <>
+                        <div
+                          className="fixed inset-0 z-40"
+                          onClick={() => setBulkMenuOpen(false)}
+                        />
+                        <div className="absolute left-0 top-10 w-36 rounded-2xl bg-white shadow-xl py-1.5 z-50 border border-slate-100">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBulkMenuOpen(false);
+                              setBulkActionSignal((s) => ({
+                                type: 'PRESENT',
+                                seq: (s?.seq ?? 0) + 1,
+                              }));
+                            }}
+                            className="w-full text-right px-3.5 py-2 text-[13.5px] font-semibold text-[#0F766E] hover:bg-[#F0FDFA] cursor-pointer"
+                          >
+                            همه حاضر
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBulkMenuOpen(false);
+                              setBulkActionSignal((s) => ({
+                                type: 'ABSENT',
+                                seq: (s?.seq ?? 0) + 1,
+                              }));
+                            }}
+                            className="w-full text-right px-3.5 py-2 text-[13.5px] font-semibold text-[#E11D48] hover:bg-[#FFF1F2] cursor-pointer"
+                          >
+                            همه غایب
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  aria-label="بازگشت"
+                  onClick={requestBack}
+                  className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
               </div>
             </>
           ) : (
             <>
-              <div className="flex items-center gap-1 min-w-0">
+              <div className="flex items-center gap-1 min-w-[40px]">
                 {page === 'student-detail' && detailStudent ? (
                   <>
                     <button
                       type="button"
                       aria-label="حذف دانشجو"
                       onClick={() => setShowDeleteDetailStudent(true)}
-                      className="p-2 rounded-full hover:bg-[#FCE4EC] text-[#C23B58] cursor-pointer transition"
+                      className="p-2 rounded-full hover:bg-[#FFE4E6] text-[#BE123C] cursor-pointer transition"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -756,7 +851,7 @@ export function App() {
                       type="button"
                       aria-label="ویرایش دانشجو"
                       onClick={() => openEditStudentDialog(detailStudent)}
-                      className="p-2 rounded-full hover:bg-black/5 text-[#1D2228] cursor-pointer transition"
+                      className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
                     >
                       <Pencil className="w-4 h-4" />
                     </button>
@@ -775,63 +870,15 @@ export function App() {
                         setCourseActiveEdit(activeCourseForEdit.isActive);
                         setShowEditCourseDialog(true);
                       }}
-                      className="p-2 rounded-full hover:bg-black/5 text-[#1D2228] cursor-pointer transition"
+                      className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
                     >
-                      <Pencil className="w-4 h-4" />
+                      <Pencil className="w-[18px] h-[18px]" strokeWidth={1.9} />
                     </button>
                   )
                 )}
-
-                {page === 'course' && activeSession && students.length > 0 && (
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setBulkMenuOpen((o) => !o)}
-                      className="px-2 py-1 rounded-lg hover:bg-black/5 text-[13px] font-medium text-gray-600 cursor-pointer whitespace-nowrap"
-                    >
-                      حضور/غیاب همه
-                    </button>
-                    {bulkMenuOpen && (
-                      <>
-                        <div
-                          className="fixed inset-0 z-40"
-                          onClick={() => setBulkMenuOpen(false)}
-                        />
-                        <div className="absolute right-0 top-9 w-36 rounded-2xl bg-white shadow-xl py-1.5 z-50 border border-gray-100">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setBulkMenuOpen(false);
-                              setBulkActionSignal((s) => ({
-                                type: 'PRESENT',
-                                seq: (s?.seq ?? 0) + 1,
-                              }));
-                            }}
-                            className="w-full text-right px-3.5 py-2 text-[13.5px] text-[#1E7E52] hover:bg-[#F5F6F8] cursor-pointer"
-                          >
-                            همه حاضر
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setBulkMenuOpen(false);
-                              setBulkActionSignal((s) => ({
-                                type: 'ABSENT',
-                                seq: (s?.seq ?? 0) + 1,
-                              }));
-                            }}
-                            className="w-full text-right px-3.5 py-2 text-[13.5px] text-[#C23B58] hover:bg-[#F5F6F8] cursor-pointer"
-                          >
-                            همه غایب
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                )}
               </div>
 
-              <h1 className="text-[18px] font-bold text-[#1D2228] truncate px-2 text-center">
+              <h1 className="text-[18px] font-extrabold text-[#0F172A] truncate px-2 text-center">
                 {page === 'reports'
                   ? 'گزارشات'
                   : page === 'students'
@@ -841,14 +888,16 @@ export function App() {
                       : selectedCourse?.title ?? 'حضوربان'}
               </h1>
 
-              <button
-                type="button"
-                aria-label="بازگشت"
-                onClick={requestBack}
-                className="p-2 rounded-full hover:bg-black/5 text-[#1D2228] cursor-pointer transition"
-              >
-                <ArrowLeft className="w-5 h-5" />
-              </button>
+              <div className="flex items-center justify-end min-w-[40px]">
+                <button
+                  type="button"
+                  aria-label="بازگشت"
+                  onClick={requestBack}
+                  className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+              </div>
             </>
           )}
         </header>
@@ -891,6 +940,7 @@ export function App() {
               students={students}
               sessions={sessions}
               activeSession={activeSession}
+              draftSeq={draftSeq}
               initialRecords={initialAttendanceRecords}
               dirty={attendanceDirty}
               onSelectSession={(sessionId) =>
@@ -922,7 +972,14 @@ export function App() {
                 setDb((prev) => swapCourseStudentsNameOrderState(prev, selectedCourse.id));
                 setMessage('ترتیب نام و نام خانوادگی دانشجویان این کلاس جابجا شد.');
               }}
-              onUpdateSession={(updated) => setDb((prev) => updateSessionInState(prev, updated))}
+              onUpdateSession={(updated) => {
+                if (updated.id === 0) {
+                  setDraftMillis(updated.dateMillis);
+                  setDraftNote(updated.note);
+                } else {
+                  setDb((prev) => updateSessionInState(prev, updated));
+                }
+              }}
               onDeleteSession={(id) => {
                 setDb((prev) => deleteSessionFromState(prev, id));
                 if (activeSessionId === id) setActiveSessionId(null);
@@ -931,10 +988,8 @@ export function App() {
               onSaveAttendance={(session, records) => {
                 setDb((prev) => saveSessionAndAttendance(prev, session, records));
                 setAttendanceDirty(false);
-                setNavOrigin('home');
-                setSelectedCourseId(0);
                 setActiveSessionId(null);
-                setPage('home');
+                setPage('course');
                 setMessage('حضور و غیاب با موفقیت ثبت شد.');
               }}
               bulkActionSignal={bulkActionSignal}
@@ -1014,7 +1069,7 @@ export function App() {
         </main>
 
         {/* Clean White Bottom NavigationBar */}
-        <nav className="sticky bottom-0 z-30 h-[68px] px-2 bg-white border-t border-gray-200/80 flex items-center justify-around shrink-0">
+        <nav className="sticky bottom-0 z-30 h-[68px] px-2 bg-white border-t border-slate-200/80 flex items-center justify-around shrink-0">
           <button
             type="button"
             onClick={() =>
@@ -1030,14 +1085,18 @@ export function App() {
           >
             <div
               className={`px-4 py-1 rounded-full transition-colors ${
-                page === 'home' ? 'bg-[#DCE4FF] text-[#1D2B4F]' : 'text-gray-500'
+                page === 'home' || page === 'course'
+                  ? 'bg-[#E0E7FF]/85 text-[#0F172A]'
+                  : 'text-slate-500'
               }`}
             >
               <Home className="w-5 h-5" />
             </div>
             <span
               className={`text-[12px] ${
-                page === 'home' ? 'text-[#1D2228] font-bold' : 'text-gray-500 font-medium'
+                page === 'home' || page === 'course'
+                  ? 'text-[#0F172A] font-bold'
+                  : 'text-slate-500 font-medium'
               }`}
             >
               کلاس‌ها
@@ -1063,14 +1122,14 @@ export function App() {
           >
             <div
               className={`px-4 py-1 rounded-full transition-colors ${
-                page === 'reports' ? 'bg-[#DCE4FF] text-[#1D2B4F]' : 'text-gray-500'
+                page === 'reports' ? 'bg-[#E0E7FF]/85 text-[#0F172A]' : 'text-slate-500'
               }`}
             >
               <BarChart2 className="w-5 h-5" />
             </div>
             <span
               className={`text-[12px] ${
-                page === 'reports' ? 'text-[#1D2228] font-bold' : 'text-gray-500 font-medium'
+                page === 'reports' ? 'text-[#0F172A] font-bold' : 'text-slate-500 font-medium'
               }`}
             >
               گزارش‌ها
@@ -1098,8 +1157,8 @@ export function App() {
             <div
               className={`px-4 py-1 rounded-full transition-colors ${
                 page === 'students' || page === 'student-detail'
-                  ? 'bg-[#DCE4FF] text-[#1D2B4F]'
-                  : 'text-gray-500'
+                  ? 'bg-[#E0E7FF]/85 text-[#0F172A]'
+                  : 'text-slate-500'
               }`}
             >
               <Users className="w-5 h-5" />
@@ -1107,8 +1166,8 @@ export function App() {
             <span
               className={`text-[12px] ${
                 page === 'students' || page === 'student-detail'
-                  ? 'text-[#1D2228] font-bold'
-                  : 'text-gray-500 font-medium'
+                  ? 'text-[#0F172A] font-bold'
+                  : 'text-slate-500 font-medium'
               }`}
             >
               دانشجویان
@@ -1357,13 +1416,14 @@ export function App() {
                   } else {
                     setDraftMillis(millis);
                     setDraftNote(sessionNote.trim());
+                    setDraftSeq((s) => s + 1);
                     setActiveSessionId(0);
                     setAttendanceDirty(false);
                     setShowSessionDialog(false);
                     setPage('course');
                   }
                 }}
-                className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#1E7E52] hover:bg-[#DFF3EA] cursor-pointer"
+                className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#0F766E] hover:bg-[#F0FDFA] cursor-pointer"
               >
                 شروع ثبت حضور
               </button>
@@ -1376,12 +1436,12 @@ export function App() {
               value={sessionDate}
               onClick={() => setShowDatePicker(true)}
             />
-            <input
-              type="text"
+            <textarea
+              rows={3}
               value={sessionNote}
               onChange={(e) => setSessionNote(e.target.value)}
-              placeholder="توضیحات جلسه (اختیاری)"
-              className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
+              placeholder="توضیحات جلسه (اختیاری) — مثلاً: تا کجا درس داده شد یا چه اتفاقاتی افتاد..."
+              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-[13.5px] leading-relaxed focus:outline-none focus:border-[#0F766E] resize-none"
             />
           </div>
         </ModalDialog>
@@ -1456,6 +1516,10 @@ export function App() {
                     setStudentLastName('');
                     setStudentPhone('');
                     setShowStudentDialog(false);
+                    if (page === 'course' && activeSessionId !== null && selectedCourse?.id === targetId) {
+                      setAttendanceDirty(true);
+                      setMessage('دانشجو اضافه شد؛ اطلاعات حضور و غیاب قبلی حفظ شد.');
+                    }
                   }
                 }}
                 className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#1E7E52] hover:bg-[#DFF3EA] cursor-pointer"

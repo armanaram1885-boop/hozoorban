@@ -321,6 +321,12 @@ export function saveSessionAndAttendance(
       sessionNumber: maxNum + 1,
     };
     sessions = [...sessions, created];
+  } else {
+    sessions = sessions.map((s) =>
+      s.id === targetSessionId
+        ? { ...s, dateMillis: sessionInput.dateMillis, note: sessionInput.note }
+        : s,
+    );
   }
 
   const remainingAttendance = state.attendance.filter((a) => a.sessionId !== targetSessionId);
@@ -328,7 +334,7 @@ export function saveSessionAndAttendance(
     sessionId: targetSessionId,
     studentId: r.studentId,
     status: r.status,
-    absenceType: r.status === 'ABSENT' ? r.absenceType : 'NONE',
+    absenceType: r.status === 'ABSENT' || r.status === 'LATE' ? r.absenceType : 'NONE',
     note: r.note,
   }));
 

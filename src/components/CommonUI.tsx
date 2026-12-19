@@ -1,5 +1,6 @@
 import React from 'react';
 import { GraduationCap } from 'lucide-react';
+import { toPersianDigits } from '../utils/persian';
 
 interface StatCardProps {
   label: string;
@@ -29,9 +30,9 @@ interface EmptyStateProps {
 
 export const EmptyState: React.FC<EmptyStateProps> = ({ title, subtitle }) => (
   <div className="w-full py-10 px-6 flex flex-col items-center text-center">
-    <GraduationCap className="w-13 h-13 text-[#238653] mb-2" strokeWidth={1.8} />
-    <p className="font-bold text-[15px] text-[#20252B]">{title}</p>
-    <p className="text-[13px] text-gray-500 mt-1">{subtitle}</p>
+    <GraduationCap className="w-13 h-13 text-[#0F766E] mb-2" strokeWidth={1.8} />
+    <p className="font-bold text-[15px] text-[#0F172A]">{title}</p>
+    <p className="text-[13px] text-slate-500 mt-1">{subtitle}</p>
   </div>
 );
 
@@ -42,6 +43,7 @@ interface CircularProgressProps {
   color: string;
   trackColor?: string;
   labelSizeClass?: string;
+  labelColor?: string;
   hideLabel?: boolean;
 }
 
@@ -50,8 +52,9 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
   size = 82,
   strokeWidth = 9,
   color,
-  trackColor = '#E8ECEA',
+  trackColor = '#E2E8F0',
   labelSizeClass = 'text-[17px]',
+  labelColor,
   hideLabel = false,
 }) => {
   const clamped = Math.max(0, Math.min(100, percent));
@@ -87,8 +90,11 @@ export const CircularProgress: React.FC<CircularProgressProps> = ({
         />
       </svg>
       {!hideLabel && (
-        <span className={`absolute font-bold ${labelSizeClass}`} style={{ color }}>
-          {clamped}٪
+        <span
+          className={`absolute font-bold tabular-nums ${labelSizeClass}`}
+          style={{ color: labelColor ?? color }}
+        >
+          {toPersianDigits(clamped)}٪
         </span>
       )}
     </div>
