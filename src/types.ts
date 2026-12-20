@@ -1,5 +1,6 @@
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE';
 export type AbsenceType = 'NONE' | 'EXCUSED' | 'UNEXCUSED';
+export type SessionType = 'REGULAR' | 'CANCELLED' | 'MAKEUP';
 
 export interface Course {
   id: number;
@@ -9,6 +10,8 @@ export interface Course {
   isActive: boolean;
   weekday: string;
   classTime: string;
+  term?: string;
+  maxAbsences?: number;
 }
 
 export interface Student {
@@ -18,6 +21,7 @@ export interface Student {
   lastName?: string;
   fullName: string;
   phone: string;
+  note?: string;
 }
 
 export interface CourseStudentCrossRef {
@@ -31,6 +35,7 @@ export interface ClassSession {
   sessionNumber: number;
   dateMillis: number;
   note: string;
+  sessionType?: SessionType;
 }
 
 export interface AttendanceRecord {
@@ -39,6 +44,7 @@ export interface AttendanceRecord {
   status: AttendanceStatus;
   absenceType: AbsenceType;
   note: string;
+  score?: number;
 }
 
 export interface StudentReport {
@@ -50,6 +56,7 @@ export interface StudentReport {
   excusedCount: number;
   unexcusedCount: number;
   lateCount: number;
+  totalScore: number;
 }
 
 export interface HozorbanDatabaseState {
@@ -60,9 +67,20 @@ export interface HozorbanDatabaseState {
   attendance: AttendanceRecord[];
 }
 
+export interface AppSettings {
+  reminderEnabled: boolean;
+  reminderMinutesBefore: number;
+  pinEnabled: boolean;
+  pinHash?: string;
+  pinSalt?: string;
+  biometricEnabled?: boolean;
+  biometricCredentialId?: string;
+}
+
 export interface BackupPayload extends HozorbanDatabaseState {
   format: string;
   version: number;
   nameOrderVersion?: number;
   exportedAt: number;
+  settings?: Partial<Pick<AppSettings, 'reminderEnabled' | 'reminderMinutesBefore'>>;
 }

@@ -9,14 +9,14 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
+      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg', 'hozorban-logo.png'],
       manifest: {
         id: '/',
         name: 'حضوربان',
         short_name: 'حضوربان',
         description: 'برنامه‌ی حضور و غیاب دانشگاهی — مدیریت درس‌ها، دانشجویان، جلسات و گزارش‌های کلاس',
-        theme_color: '#f5f6f8',
-        background_color: '#f5f6f8',
+        theme_color: '#f4f9f7',
+        background_color: '#f4f9f7',
         display: 'standalone',
         start_url: '/',
         scope: '/',

@@ -93,15 +93,15 @@ export async function buildXlsxBytes(options: {
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <fonts count="3">
     <font><sz val="11"/><name val="Tahoma"/></font>
-    <font><b/><sz val="13"/><color rgb="FF1D2B4F"/><name val="Tahoma"/></font>
+    <font><b/><sz val="13"/><color rgb="FF0F6A52"/><name val="Tahoma"/></font>
     <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Tahoma"/></font>
   </fonts>
   <fills count="5">
     <fill><patternFill patternType="none"/></fill>
     <fill><patternFill patternType="gray125"/></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF1D2B4F"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFF3F5F8"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFE8EEFF"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF0F766E"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF4F9F7"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFDCF5EC"/></patternFill></fill>
   </fills>
   <borders count="2">
     <border><left/><right/><top/><bottom/><diagonal/></border>
@@ -453,13 +453,13 @@ async function buildRtlTablePdfBytes(options: {
 
     if (pIdx === 0) {
       // Header banner card
-      ctx.fillStyle = '#EEF2FF';
+      ctx.fillStyle = '#ECFDF5';
       ctx.fillRect(marginX, y, tableW, 144);
-      ctx.strokeStyle = '#C7D2FE';
+      ctx.strokeStyle = '#99F6E4';
       ctx.lineWidth = 2;
       ctx.strokeRect(marginX, y, tableW, 144);
 
-      ctx.fillStyle = '#1D2B4F';
+      ctx.fillStyle = '#064E43';
       ctx.textAlign = 'right';
       let titleSize = 29;
       ctx.font = `700 ${titleSize}px ${fontStack}`;
@@ -473,13 +473,13 @@ async function buildRtlTablePdfBytes(options: {
       ctx.font = `500 20px ${fontStack}`;
       ctx.fillText(options.subtitle, pageW - marginX - 22, y + 88);
 
-      ctx.fillStyle = '#1E7E52';
+      ctx.fillStyle = '#0F766E';
       ctx.font = `600 19px ${fontStack}`;
       ctx.fillText(options.summaryLine, pageW - marginX - 22, y + 124);
 
       y += firstPageHeaderH;
     } else {
-      ctx.fillStyle = '#1D2B4F';
+      ctx.fillStyle = '#064E43';
       ctx.textAlign = 'right';
       let contTitleSize = 22;
       ctx.font = `700 ${contTitleSize}px ${fontStack}`;
@@ -492,9 +492,9 @@ async function buildRtlTablePdfBytes(options: {
     }
 
     // Draw table header row
-    ctx.fillStyle = '#1D2B4F';
+    ctx.fillStyle = '#0F766E';
     ctx.fillRect(marginX, y, tableW, headerRowH);
-    ctx.strokeStyle = '#1D2B4F';
+    ctx.strokeStyle = '#0F766E';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(marginX, y, tableW, headerRowH);
 
@@ -622,23 +622,27 @@ function buildStudentTermNotesMap(
 }
 
 const COURSE_SUMMARY_COLUMNS: TableColumnDef[] = [
-  { title: 'ردیف', widthChars: 7, pdfWeight: 0.65, align: 'center' },
-  { title: 'کد دانشجو', widthChars: 16, pdfWeight: 1.35, align: 'center' },
-  { title: 'نام خانوادگی و نام', widthChars: 26, pdfWeight: 2.2, align: 'right' },
-  { title: 'حاضر', widthChars: 9, pdfWeight: 0.75, align: 'center' },
-  { title: 'غایب', widthChars: 9, pdfWeight: 0.75, align: 'center' },
-  { title: 'موجه/غیرموجه', widthChars: 14, pdfWeight: 1.1, align: 'center' },
-  { title: 'تأخیر', widthChars: 9, pdfWeight: 0.75, align: 'center' },
-  { title: 'نرخ حضور', widthChars: 11, pdfWeight: 0.95, align: 'center' },
-  { title: 'توضیحات ثبت‌شده در کلاس', widthChars: 42, pdfWeight: 3.1, align: 'right' },
+  { title: 'ردیف', widthChars: 7, pdfWeight: 0.6, align: 'center' },
+  { title: 'کد دانشجو', widthChars: 15, pdfWeight: 1.3, align: 'center' },
+  { title: 'نام خانوادگی و نام', widthChars: 24, pdfWeight: 2.1, align: 'right' },
+  { title: 'حاضر', widthChars: 8, pdfWeight: 0.7, align: 'center' },
+  { title: 'غایب', widthChars: 8, pdfWeight: 0.7, align: 'center' },
+  { title: 'موجه/غیرموجه', widthChars: 13, pdfWeight: 1.05, align: 'center' },
+  { title: 'تأخیر', widthChars: 8, pdfWeight: 0.7, align: 'center' },
+  { title: 'امتیاز', widthChars: 8, pdfWeight: 0.75, align: 'center' },
+  { title: 'نرخ حضور', widthChars: 10, pdfWeight: 0.85, align: 'center' },
+  { title: 'وضعیت امتحان', widthChars: 14, pdfWeight: 1.1, align: 'center' },
+  { title: 'توضیحات ثبت‌شده در کلاس', widthChars: 34, pdfWeight: 2.5, align: 'right' },
 ];
 
 function buildCourseSummaryRows(
   reports: StudentReport[],
   sessions: ClassSession[],
   courseAttendance: AttendanceRecord[],
+  maxAbsences = 3,
 ): string[][] {
-  const notesMap = buildStudentTermNotesMap(sessions, courseAttendance);
+  const activeSessions = sessions.filter((s) => s.sessionType !== 'CANCELLED');
+  const notesMap = buildStudentTermNotesMap(activeSessions, courseAttendance);
   return reports.map((r, idx) => {
     const total = r.presentCount + r.absentCount + r.lateCount;
     const percent = total === 0 ? 100 : Math.round(((r.presentCount + r.lateCount) * 100) / total);
@@ -646,6 +650,20 @@ function buildCourseSummaryRows(
       r.absentCount === 0
         ? '—'
         : `${toPersianDigits(r.excusedCount)} / ${toPersianDigits(r.unexcusedCount)}`;
+    const scoreText =
+      r.totalScore === 0
+        ? '—'
+        : r.totalScore > 0
+          ? `+${toPersianDigits(r.totalScore)}`
+          : toPersianDigits(r.totalScore);
+    const examStatus =
+      maxAbsences <= 0
+        ? '—'
+        : r.unexcusedCount > maxAbsences
+          ? 'محروم از امتحان'
+          : r.unexcusedCount === maxAbsences
+            ? 'مرز محرومیت'
+            : 'مجاز';
     return [
       toPersianDigits(idx + 1),
       toPersianDigits(r.studentNumber),
@@ -654,7 +672,9 @@ function buildCourseSummaryRows(
       toPersianDigits(r.absentCount),
       excUnexc,
       toPersianDigits(r.lateCount),
+      scoreText,
       `${toPersianDigits(percent)}٪`,
+      examStatus,
       notesMap.get(r.studentId) ?? '—',
     ];
   });
@@ -665,14 +685,16 @@ export async function exportCourseSummaryXlsx(
   reports: StudentReport[],
   sessions: ClassSession[],
   courseAttendance: AttendanceRecord[],
+  maxAbsences = 3,
 ): Promise<'saved' | 'cancelled'> {
-  const rows = buildCourseSummaryRows(reports, sessions, courseAttendance);
+  const rows = buildCourseSummaryRows(reports, sessions, courseAttendance, maxAbsences);
   const dateStr = toPersianDigits(persianDate(Date.now()));
   const slug = sanitizeFileSlug(courseLabel) || 'کلاس';
+  const activeCount = sessions.filter((s) => s.sessionType !== 'CANCELLED').length;
   const bytes = await buildXlsxBytes({
     sheetName: `گزارش ${courseLabel}`,
     titleLine: `گزارش وضعیت ترم دانشجویان — کلاس ${courseLabel}`,
-    subtitleLine: `تعداد دانشجویان: ${toPersianDigits(reports.length)} نفر · تعداد جلسات: ${toPersianDigits(sessions.length)} جلسه · تاریخ خروجی: ${dateStr}`,
+    subtitleLine: `تعداد دانشجویان: ${toPersianDigits(reports.length)} نفر · تعداد جلسات دایر: ${toPersianDigits(activeCount)} جلسه${maxAbsences > 0 ? ` · سقف غیبت مجاز: ${toPersianDigits(maxAbsences)} جلسه` : ''} · تاریخ خروجی: ${dateStr}`,
     columns: COURSE_SUMMARY_COLUMNS,
     rows,
   });
@@ -692,14 +714,16 @@ export async function exportCourseSummaryPdf(
   reports: StudentReport[],
   sessions: ClassSession[],
   courseAttendance: AttendanceRecord[],
+  maxAbsences = 3,
 ): Promise<'saved' | 'cancelled'> {
-  const rows = buildCourseSummaryRows(reports, sessions, courseAttendance);
+  const rows = buildCourseSummaryRows(reports, sessions, courseAttendance, maxAbsences);
   const dateStr = toPersianDigits(persianDate(Date.now()));
   const slug = sanitizeFileSlug(courseLabel) || 'کلاس';
+  const activeCount = sessions.filter((s) => s.sessionType !== 'CANCELLED').length;
   const bytes = await buildRtlTablePdfBytes({
     title: `گزارش وضعیت ترم دانشجویان — کلاس ${courseLabel}`,
-    subtitle: `تاریخ تهیه گزارش: ${dateStr}`,
-    summaryLine: `تعداد کل دانشجویان: ${toPersianDigits(reports.length)} نفر   |   تعداد جلسات دایر: ${toPersianDigits(sessions.length)} جلسه`,
+    subtitle: `تاریخ تهیه گزارش: ${dateStr}${maxAbsences > 0 ? ` · ملاک منع از امتحان: بیش از ${toPersianDigits(maxAbsences)} غیبت غیرموجه` : ''}`,
+    summaryLine: `تعداد کل دانشجویان: ${toPersianDigits(reports.length)} نفر   |   تعداد جلسات دایر: ${toPersianDigits(activeCount)} جلسه`,
     columns: COURSE_SUMMARY_COLUMNS,
     rows,
   });
@@ -715,18 +739,31 @@ export async function exportCourseSummaryPdf(
 }
 
 const SESSION_REPORT_COLUMNS: TableColumnDef[] = [
-  { title: 'ردیف', widthChars: 7, pdfWeight: 0.7, align: 'center' },
-  { title: 'کد دانشجو', widthChars: 17, pdfWeight: 1.5, align: 'center' },
-  { title: 'نام خانوادگی و نام', widthChars: 28, pdfWeight: 2.4, align: 'right' },
-  { title: 'وضعیت', widthChars: 12, pdfWeight: 1.0, align: 'center' },
-  { title: 'نوع غیبت', widthChars: 14, pdfWeight: 1.2, align: 'center' },
-  { title: 'توضیحات', widthChars: 38, pdfWeight: 2.8, align: 'right' },
+  { title: 'ردیف', widthChars: 7, pdfWeight: 0.65, align: 'center' },
+  { title: 'کد دانشجو', widthChars: 16, pdfWeight: 1.4, align: 'center' },
+  { title: 'نام خانوادگی و نام', widthChars: 26, pdfWeight: 2.3, align: 'right' },
+  { title: 'وضعیت', widthChars: 11, pdfWeight: 0.95, align: 'center' },
+  { title: 'نوع غیبت', widthChars: 13, pdfWeight: 1.1, align: 'center' },
+  { title: 'امتیاز', widthChars: 9, pdfWeight: 0.75, align: 'center' },
+  { title: 'توضیحات', widthChars: 34, pdfWeight: 2.6, align: 'right' },
 ];
+
+function sessionTypeTag(session: ClassSession): string {
+  if (session.sessionType === 'CANCELLED') return ' (تعطیل/کنسل)';
+  if (session.sessionType === 'MAKEUP') return ' (جبرانی)';
+  return '';
+}
 
 export async function exportSessionReportXlsx(
   courseLabel: string,
   session: ClassSession,
-  rowsData: Array<{ student: Student; statusLabel: string; absenceLabel: string; note: string }>,
+  rowsData: Array<{
+    student: Student;
+    statusLabel: string;
+    absenceLabel: string;
+    note: string;
+    score?: number;
+  }>,
 ): Promise<'saved' | 'cancelled'> {
   const rows = rowsData.map((r, idx) => [
     toPersianDigits(idx + 1),
@@ -734,13 +771,14 @@ export async function exportSessionReportXlsx(
     r.student.fullName,
     r.statusLabel,
     r.absenceLabel,
+    r.score ? (r.score > 0 ? `+${toPersianDigits(r.score)}` : toPersianDigits(r.score)) : '—',
     r.note.trim() || '—',
   ]);
   const dateStr = persianDate(session.dateMillis).replace(/\//g, '-');
   const slug = sanitizeFileSlug(courseLabel) || 'کلاس';
   const bytes = await buildXlsxBytes({
     sheetName: `جلسه ${session.sessionNumber}`,
-    titleLine: `گزارش جلسه ${toPersianDigits(session.sessionNumber)} — کلاس ${courseLabel}`,
+    titleLine: `گزارش جلسه ${toPersianDigits(session.sessionNumber)}${sessionTypeTag(session)} — کلاس ${courseLabel}`,
     subtitleLine: `تاریخ جلسه: ${toPersianDigits(persianDate(session.dateMillis))}${session.note.trim() ? ` · یادداشت: ${session.note.trim()}` : ''}`,
     columns: SESSION_REPORT_COLUMNS,
     rows,
@@ -759,7 +797,13 @@ export async function exportSessionReportXlsx(
 export async function exportSessionReportPdf(
   courseLabel: string,
   session: ClassSession,
-  rowsData: Array<{ student: Student; statusLabel: string; absenceLabel: string; note: string }>,
+  rowsData: Array<{
+    student: Student;
+    statusLabel: string;
+    absenceLabel: string;
+    note: string;
+    score?: number;
+  }>,
 ): Promise<'saved' | 'cancelled'> {
   const rows = rowsData.map((r, idx) => [
     toPersianDigits(idx + 1),
@@ -767,12 +811,13 @@ export async function exportSessionReportPdf(
     r.student.fullName,
     r.statusLabel,
     r.absenceLabel,
+    r.score ? (r.score > 0 ? `+${toPersianDigits(r.score)}` : toPersianDigits(r.score)) : '—',
     r.note.trim() || '—',
   ]);
   const dateStr = persianDate(session.dateMillis).replace(/\//g, '-');
   const slug = sanitizeFileSlug(courseLabel) || 'کلاس';
   const bytes = await buildRtlTablePdfBytes({
-    title: `گزارش حضور و غیاب جلسه ${toPersianDigits(session.sessionNumber)} — کلاس ${courseLabel}`,
+    title: `گزارش حضور و غیاب جلسه ${toPersianDigits(session.sessionNumber)}${sessionTypeTag(session)} — کلاس ${courseLabel}`,
     subtitle: `تاریخ جلسه: ${toPersianDigits(persianDate(session.dateMillis))}`,
     summaryLine: `تعداد دانشجویان: ${toPersianDigits(rowsData.length)} نفر${session.note.trim() ? `   |   توضیحات جلسه: ${session.note.trim()}` : ''}`,
     columns: SESSION_REPORT_COLUMNS,
@@ -808,12 +853,16 @@ function buildTimelineRows(
       'تعداد جلسات برگزارشده در این ماه',
     ]),
     ...sessionAbsences.map((item) => [
-      `جلسه ${toPersianDigits(item.session.sessionNumber)}`,
+      `جلسه ${toPersianDigits(item.session.sessionNumber)}${sessionTypeTag(item.session)}`,
       toPersianDigits(persianDate(item.session.dateMillis)),
-      `${toPersianDigits(item.absentStudents.length)} غایب`,
-      item.absentStudents
-        .map((s) => `${s.fullName} (${toPersianDigits(s.studentNumber)})`)
-        .join('، ') || 'بدون غایب',
+      item.session.sessionType === 'CANCELLED'
+        ? 'تعطیل'
+        : `${toPersianDigits(item.absentStudents.length)} غایب`,
+      item.session.sessionType === 'CANCELLED'
+        ? item.session.note.trim() || 'کلاس تشکیل نشد'
+        : item.absentStudents
+            .map((s) => `${s.fullName} (${toPersianDigits(s.studentNumber)})`)
+            .join('، ') || 'بدون غایب',
     ]),
   ];
 }

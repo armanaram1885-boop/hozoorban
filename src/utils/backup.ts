@@ -16,11 +16,14 @@ import { pad2, persianDate } from './persian';
 export type { LastBackupMeta, SavedAndroidBackupFile };
 
 const BACKUP_FORMAT = 'hozorban-backup';
-const BACKUP_VERSION = 1;
+const BACKUP_VERSION = 2;
 const NAME_ORDER_VERSION = 2;
 const BACKUP_PICKER_ID = 'hozorban-backup';
 
-export function createBackupJson(state: HozorbanDatabaseState): string {
+export function createBackupJson(
+  state: HozorbanDatabaseState,
+  settings?: BackupPayload['settings'],
+): string {
   const payload: BackupPayload = {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
@@ -31,6 +34,7 @@ export function createBackupJson(state: HozorbanDatabaseState): string {
     courseStudents: state.courseStudents,
     sessions: state.sessions,
     attendance: state.attendance,
+    ...(settings ? { settings } : {}),
   };
   return JSON.stringify(payload);
 }
@@ -44,9 +48,10 @@ function buildBackupFilename(): string {
 
 export async function saveBackupWithLocationPicker(
   state: HozorbanDatabaseState,
+  settings?: BackupPayload['settings'],
 ): Promise<{ status: 'saved' | 'cancelled'; filename: string }> {
   const filename = buildBackupFilename();
-  const bytes = utf8ToBytes(createBackupJson(state));
+  const bytes = utf8ToBytes(createBackupJson(state, settings));
   const status = await saveBinaryWithLocationChoice({
     filename,
     bytes,
@@ -63,9 +68,10 @@ export async function saveBackupWithLocationPicker(
 
 export async function saveBackupToDocumentsFolder(
   state: HozorbanDatabaseState,
+  settings?: BackupPayload['settings'],
 ): Promise<string> {
   const filename = buildBackupFilename();
-  const bytes = utf8ToBytes(createBackupJson(state));
+  const bytes = utf8ToBytes(createBackupJson(state, settings));
   return saveBinaryToAndroidDocuments(filename, bytes, { trackAsBackup: true });
 }
 
@@ -96,6 +102,7 @@ export async function openBackupFileFromSameLocation() {
 export function parseBackupFileText(text: string): {
   state: HozorbanDatabaseState;
   summary: string;
+  settings?: BackupPayload['settings'];
 } {
   const clean = text.replace(/^\uFEFF/, '');
   const root = JSON.parse(clean) as Partial<BackupPayload>;
@@ -115,6 +122,10 @@ export function parseBackupFileText(text: string): {
     isActive: c.isActive !== undefined ? Boolean(c.isActive) : true,
     weekday: String(c.weekday ?? ''),
     classTime: String(c.classTime ?? ''),
+    ...(c.term ? { term: String(c.term) } : {}),
+    ...(typeof c.maxAbsences === 'number' && Number.isFinite(c.maxAbsences)
+      ? { maxAbsences: Math.max(0, Math.floor(c.maxAbsences)) }
+      : {}),
   }));
 
   const hasLastFirstOrder =
@@ -128,6 +139,7 @@ export function parseBackupFileText(text: string): {
       ...(s.lastName ? { lastName: String(s.lastName) } : {}),
       fullName: String(s.fullName),
       phone: String(s.phone ?? ''),
+      ...(s.note ? { note: String(s.note) } : {}),
     };
     return hasLastFirstOrder ? base : migrateLegacyStudentToLastFirst(base);
   });
@@ -143,6 +155,9 @@ export function parseBackupFileText(text: string): {
     sessionNumber: Number(se.sessionNumber),
     dateMillis: Number(se.dateMillis),
     note: String(se.note ?? ''),
+    sessionType: (se.sessionType === 'CANCELLED' || se.sessionType === 'MAKEUP'
+      ? se.sessionType
+      : 'REGULAR') as 'REGULAR' | 'CANCELLED' | 'MAKEUP',
   }));
 
   const attendance = (root.attendance ?? []).map((a) => ({
@@ -156,10 +171,14 @@ export function parseBackupFileText(text: string): {
       ? a.absenceType
       : 'NONE') as 'NONE' | 'EXCUSED' | 'UNEXCUSED',
     note: String(a.note ?? ''),
+    ...(typeof a.score === 'number' && Number.isFinite(a.score) && a.score !== 0
+      ? { score: a.score }
+      : {}),
   }));
 
   return {
     state: { courses, students, courseStudents, sessions, attendance },
+    settings: root.settings,
     summary: `بازیابی انجام شد: ${courses.length} کلاس، ${students.length} دانشجو، ${sessions.length} جلسه.`,
   };
 }

@@ -115,7 +115,14 @@ export function deleteOrphanStudents(state: HozorbanDatabaseState): HozorbanData
 
 export function addCourseToState(
   state: HozorbanDatabaseState,
-  input: { title: string; description: string; weekday: string; classTime: string },
+  input: {
+    title: string;
+    description: string;
+    weekday: string;
+    classTime: string;
+    term?: string;
+    maxAbsences?: number;
+  },
 ): { state: HozorbanDatabaseState; course: Course } {
   const course: Course = {
     id: nextId(state.courses),
@@ -125,6 +132,11 @@ export function addCourseToState(
     isActive: true,
     weekday: input.weekday,
     classTime: input.classTime,
+    term: input.term?.trim() || undefined,
+    maxAbsences:
+      typeof input.maxAbsences === 'number' && Number.isFinite(input.maxAbsences)
+        ? Math.max(0, Math.floor(input.maxAbsences))
+        : 3,
   };
   return {
     course,
@@ -163,6 +175,7 @@ export function addOrLinkStudentToCourse(
     lastName?: string;
     fullName: string;
     phone: string;
+    note?: string;
   },
   options?: { updateExisting?: boolean },
 ): { state: HozorbanDatabaseState; isNewStudent: boolean } {
@@ -184,6 +197,7 @@ export function addOrLinkStudentToCourse(
       lastName: input.lastName,
       fullName: formattedFullName,
       phone: input.phone,
+      ...(input.note?.trim() ? { note: input.note.trim() } : {}),
     };
     students = [...students, student];
   } else if (options?.updateExisting) {
@@ -193,6 +207,7 @@ export function addOrLinkStudentToCourse(
       lastName: input.lastName ?? student.lastName,
       fullName: formattedFullName || student.fullName,
       phone: input.phone || student.phone,
+      ...(input.note !== undefined ? { note: input.note.trim() || undefined } : {}),
     };
     student = updatedStudent;
     students = students.map((s) => (s.id === updatedStudent.id ? updatedStudent : s));
@@ -306,10 +321,12 @@ export function saveSessionAndAttendance(
     status: AttendanceStatus;
     absenceType: AbsenceType;
     note: string;
+    score?: number;
   }>,
 ): HozorbanDatabaseState {
   let sessions = state.sessions;
   let targetSessionId = sessionInput.id;
+  const sessionType = sessionInput.sessionType ?? 'REGULAR';
 
   if (targetSessionId === 0) {
     const courseSessions = sessions.filter((s) => s.courseId === sessionInput.courseId);
@@ -319,12 +336,18 @@ export function saveSessionAndAttendance(
       ...sessionInput,
       id: targetSessionId,
       sessionNumber: maxNum + 1,
+      sessionType,
     };
     sessions = [...sessions, created];
   } else {
     sessions = sessions.map((s) =>
       s.id === targetSessionId
-        ? { ...s, dateMillis: sessionInput.dateMillis, note: sessionInput.note }
+        ? {
+            ...s,
+            dateMillis: sessionInput.dateMillis,
+            note: sessionInput.note,
+            sessionType,
+          }
         : s,
     );
   }
@@ -336,6 +359,7 @@ export function saveSessionAndAttendance(
     status: r.status,
     absenceType: r.status === 'ABSENT' || r.status === 'LATE' ? r.absenceType : 'NONE',
     note: r.note,
+    ...(typeof r.score === 'number' && r.score !== 0 ? { score: r.score } : {}),
   }));
 
   return {
@@ -374,8 +398,12 @@ export function getAttendanceForSession(
 export function getReportsForCourse(state: HozorbanDatabaseState, courseId: number): StudentReport[] {
   if (!courseId) return [];
   const students = getStudentsForCourse(state, courseId);
-  const sessionIds = new Set(state.sessions.filter((s) => s.courseId === courseId).map((s) => s.id));
-  const courseAttendance = state.attendance.filter((a) => sessionIds.has(a.sessionId));
+  const activeSessionIds = new Set(
+    state.sessions
+      .filter((s) => s.courseId === courseId && s.sessionType !== 'CANCELLED')
+      .map((s) => s.id),
+  );
+  const courseAttendance = state.attendance.filter((a) => activeSessionIds.has(a.sessionId));
 
   return students.map((student) => {
     const records = courseAttendance.filter((a) => a.studentId === student.id);
@@ -384,6 +412,7 @@ export function getReportsForCourse(state: HozorbanDatabaseState, courseId: numb
     let excusedCount = 0;
     let unexcusedCount = 0;
     let lateCount = 0;
+    let totalScore = 0;
 
     for (const rec of records) {
       if (rec.status === 'PRESENT') presentCount++;
@@ -393,6 +422,9 @@ export function getReportsForCourse(state: HozorbanDatabaseState, courseId: numb
         else if (rec.absenceType === 'UNEXCUSED') unexcusedCount++;
       } else if (rec.status === 'LATE') {
         lateCount++;
+      }
+      if (typeof rec.score === 'number' && Number.isFinite(rec.score)) {
+        totalScore += rec.score;
       }
     }
 
@@ -405,20 +437,27 @@ export function getReportsForCourse(state: HozorbanDatabaseState, courseId: numb
       excusedCount,
       unexcusedCount,
       lateCount,
+      totalScore,
     };
   });
 }
 
 export function getReportsForAllCourses(state: HozorbanDatabaseState): StudentReport[] {
+  const activeSessionIds = new Set(
+    state.sessions.filter((s) => s.sessionType !== 'CANCELLED').map((s) => s.id),
+  );
   return [...state.students]
     .sort((a, b) => a.fullName.localeCompare(b.fullName, 'fa'))
     .map((student) => {
-      const records = state.attendance.filter((a) => a.studentId === student.id);
+      const records = state.attendance.filter(
+        (a) => a.studentId === student.id && activeSessionIds.has(a.sessionId),
+      );
       let presentCount = 0;
       let absentCount = 0;
       let excusedCount = 0;
       let unexcusedCount = 0;
       let lateCount = 0;
+      let totalScore = 0;
 
       for (const rec of records) {
         if (rec.status === 'PRESENT') presentCount++;
@@ -428,6 +467,9 @@ export function getReportsForAllCourses(state: HozorbanDatabaseState): StudentRe
           else if (rec.absenceType === 'UNEXCUSED') unexcusedCount++;
         } else if (rec.status === 'LATE') {
           lateCount++;
+        }
+        if (typeof rec.score === 'number' && Number.isFinite(rec.score)) {
+          totalScore += rec.score;
         }
       }
 
@@ -440,6 +482,7 @@ export function getReportsForAllCourses(state: HozorbanDatabaseState): StudentRe
         excusedCount,
         unexcusedCount,
         lateCount,
+        totalScore,
       };
     });
 }

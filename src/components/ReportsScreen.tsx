@@ -1,15 +1,20 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Award,
   BarChart2,
   Calendar,
+  CalendarDays,
   CheckCircle2,
+  ChevronDown,
   Clock,
   FileSpreadsheet,
   FileText,
   GraduationCap,
   RefreshCw,
+  Share2,
   ShieldCheck,
+  StickyNote,
   User,
 } from 'lucide-react';
 import {
@@ -27,6 +32,7 @@ import {
   exportTimelineReportPdf,
   exportTimelineReportXlsx,
 } from '../utils/reportExport';
+import { shareStudentStatus } from '../utils/shareStudent';
 import { formatCourseWithSchedule, persianDate, toPersianDigits } from '../utils/persian';
 import { CircularProgress, EmptyState } from './CommonUI';
 
@@ -39,6 +45,7 @@ interface ReportsScreenProps {
   attendance: AttendanceRecord[];
   reports: StudentReport[];
   onNotify?: (msg: string) => void;
+  onUpdateMaxAbsences?: (courseId: number, maxAbsences: number) => void;
 }
 
 function formatPercent(value: number): string {
@@ -56,7 +63,7 @@ const ExportButtons: React.FC<{
       type="button"
       disabled={disabled || busy}
       onClick={onExcel}
-      className="no-print inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EAF7F0] hover:bg-[#d7f0e2] text-[#1E7E52] text-[12px] font-semibold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition"
+      className="no-print inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#DCF5EC] hover:bg-[#CCFBF1] text-[#0F6A52] text-[12px] font-bold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition"
     >
       <FileSpreadsheet className="w-3.5 h-3.5" />
       <span>اکسل</span>
@@ -65,7 +72,7 @@ const ExportButtons: React.FC<{
       type="button"
       disabled={disabled || busy}
       onClick={onPdf}
-      className="no-print inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#FDE8EC] hover:bg-[#fad3db] text-[#C23B58] text-[12px] font-semibold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition"
+      className="no-print inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#FFE4E6] hover:bg-[#fecdd3] text-[#BE123C] text-[12px] font-bold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition"
     >
       <FileText className="w-3.5 h-3.5" />
       <span>PDF</span>
@@ -82,12 +89,13 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
   attendance,
   reports,
   onNotify,
+  onUpdateMaxAbsences,
 }) => {
-  const [minAllowedPercent, setMinAllowedPercent] = useState<number>(70);
   const [selectedSessionId, setSelectedSessionId] = useState<number>(0);
   const [refreshTick, setRefreshTick] = useState<number>(0);
   const [refreshBanner, setRefreshBanner] = useState<string>('');
   const [exporting, setExporting] = useState<boolean>(false);
+  const courseSelectRef = useRef<HTMLSelectElement>(null);
 
   const runExport = async (task: () => Promise<'saved' | 'cancelled'>, label: string) => {
     if (exporting) return;
@@ -119,10 +127,20 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
     return map;
   }, [students]);
 
-  const courseSessionIds = useMemo(() => new Set(sessions.map((s) => s.id)), [sessions]);
+  const activeSessions = useMemo(
+    () => sessions.filter((s) => s.sessionType !== 'CANCELLED'),
+    [sessions],
+  );
+  const cancelledSessionsCount = sessions.length - activeSessions.length;
+  const maxAbsences =
+    selectedCourse && typeof selectedCourse.maxAbsences === 'number'
+      ? selectedCourse.maxAbsences
+      : 3;
+
+  const activeSessionIds = useMemo(() => new Set(activeSessions.map((s) => s.id)), [activeSessions]);
   const courseAttendance = useMemo(
-    () => attendance.filter((a) => courseSessionIds.has(a.sessionId)),
-    [attendance, courseSessionIds],
+    () => attendance.filter((a) => activeSessionIds.has(a.sessionId)),
+    [attendance, activeSessionIds],
   );
 
   // Per-student rate (present + late) / total records
@@ -153,13 +171,16 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
     const highest = sortedByRate[0] ?? null;
     const lowest = sortedByRate[sortedByRate.length - 1] ?? null;
 
-    // Students with >= 4 absences (بیش از ۳ جلسه غیبت)
-    const fourPlusAbsent = reports.filter((r) => r.absentCount >= 4);
-    // Students in borderline (>= 3 absences OR below threshold)
-    const borderlineCount = studentRates.filter(
-      (s) => s.report.absentCount >= 3 || (s.total > 0 && s.rate < minAllowedPercent),
-    ).length;
-    const belowThreshold = studentRates.filter((s) => s.total > 0 && s.rate < minAllowedPercent);
+    // University standard: more than maxAbsences unexcused absences bars the student from the exam;
+    // exactly maxAbsences means they are at the borderline (one absence away from being barred).
+    const bannedStudents =
+      maxAbsences > 0 ? reports.filter((r) => r.unexcusedCount > maxAbsences) : [];
+    const borderlineStudents =
+      maxAbsences > 0 ? reports.filter((r) => r.unexcusedCount === maxAbsences) : [];
+    const topScored = [...reports]
+      .filter((r) => r.totalScore !== 0)
+      .sort((a, b) => b.totalScore - a.totalScore)
+      .slice(0, 5);
 
     return {
       totalRecords,
@@ -169,11 +190,11 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
       avgStudentRate,
       highest,
       lowest,
-      fourPlusAbsent,
-      borderlineCount,
-      belowThreshold,
+      bannedStudents,
+      borderlineStudents,
+      topScored,
     };
-  }, [courseAttendance, studentRates, reports, minAllowedPercent]);
+  }, [courseAttendance, studentRates, reports, maxAbsences]);
 
   const selectedSession = useMemo(
     () => sessions.find((s) => s.id === selectedSessionId) ?? null,
@@ -182,7 +203,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
 
   const selectedSessionData = useMemo(() => {
     if (!selectedSession) return null;
-    const records = courseAttendance.filter((a) => a.sessionId === selectedSession.id);
+    const records = attendance.filter((a) => a.sessionId === selectedSession.id);
     const absentees = records
       .filter((r) => r.status === 'ABSENT')
       .map((r) => ({
@@ -207,54 +228,67 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
         statusLabel,
         absenceLabel,
         note: rec?.note ?? '',
+        score: rec?.score ?? 0,
       };
     });
     return { absentees, presentCount, lateCount, rowsForCsv };
-  }, [selectedSession, courseAttendance, studentById, students]);
+  }, [selectedSession, attendance, studentById, students]);
 
   // Chronological & Supplementary Report
   const monthlyCounts = useMemo(() => {
     const map = new Map<string, number>();
-    for (const s of sessions) {
+    for (const s of activeSessions) {
       const ym = persianDate(s.dateMillis).slice(0, 7); // YYYY/MM
       map.set(ym, (map.get(ym) ?? 0) + 1);
     }
     return Array.from(map.entries())
       .sort((a, b) => b[0].localeCompare(a[0]))
       .map(([monthKey, count]) => ({ monthKey, count }));
-  }, [sessions]);
+  }, [activeSessions]);
 
   const sessionsWithMostAbsences = useMemo(() => {
     return sessions
       .map((session) => {
-        const recs = courseAttendance.filter(
-          (a) => a.sessionId === session.id && a.status === 'ABSENT',
-        );
+        const recs =
+          session.sessionType === 'CANCELLED'
+            ? []
+            : attendance.filter((a) => a.sessionId === session.id && a.status === 'ABSENT');
         const absentStudents = recs
           .map((r) => studentById.get(r.studentId))
           .filter((s): s is Student => Boolean(s));
         return { session, absentStudents };
       })
       .sort((a, b) => {
+        const aCancel = a.session.sessionType === 'CANCELLED' ? 1 : 0;
+        const bCancel = b.session.sessionType === 'CANCELLED' ? 1 : 0;
+        if (aCancel !== bCancel) return aCancel - bCancel;
         if (b.absentStudents.length !== a.absentStudents.length) {
           return b.absentStudents.length - a.absentStudents.length;
         }
         return b.session.dateMillis - a.session.dateMillis;
       });
-  }, [sessions, courseAttendance, studentById]);
+  }, [sessions, attendance, studentById]);
 
   const statusBadge = useMemo(() => {
     if (metrics.totalRecords === 0) {
-      return { label: 'بدون داده', bg: '#EFEFF3', color: '#6B7280' };
+      return { label: 'بدون داده', bg: '#F1F5F9', color: '#64748B' };
     }
-    if (metrics.overallRate >= 75) {
-      return { label: 'وضعیت عالی', bg: '#DCF3E7', color: '#1E7E52' };
+    if (metrics.bannedStudents.length > 0) {
+      return {
+        label: `${toPersianDigits(metrics.bannedStudents.length)} محروم از امتحان`,
+        bg: '#FFE4E6',
+        color: '#BE123C',
+      };
     }
-    if (metrics.overallRate >= 50) {
-      return { label: 'وضعیت متوسط', bg: '#FDF0DD', color: '#B8741E' };
+    if (metrics.borderlineStudents.length > 0) {
+      return {
+        label: `${toPersianDigits(metrics.borderlineStudents.length)} در مرز محرومیت`,
+        bg: '#FEF3C7',
+        color: '#B45309',
+      };
     }
-    return { label: 'نیاز به توجه', bg: '#FDE8EC', color: '#C23B58' };
-  }, [metrics.overallRate, metrics.totalRecords]);
+    return { label: 'وضعیت مجاز', bg: '#DCF5EC', color: '#0F6A52' };
+  }, [metrics.bannedStudents.length, metrics.borderlineStudents.length, metrics.totalRecords]);
 
   if (courses.length === 0) {
     return (
@@ -272,31 +306,38 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
   const courseDisplayName = formatCourseWithSchedule(selectedCourse);
 
   return (
-    <div key={refreshTick} className="flex flex-col p-4 pb-24 gap-3.5">
+    <div key={refreshTick} className="flex flex-col p-4 pb-28 gap-4">
       {/* Card 1: انتخاب کلاس فعال */}
-      <section className="rounded-[24px] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col gap-3">
+      <section className="rounded-[24px] bg-white p-4 shadow-[0_3px_16px_rgba(15,23,42,0.05)] border border-slate-100 flex flex-col gap-3.5">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-[#E8EEFF] text-[#3955B2] flex items-center justify-center shrink-0">
-            <GraduationCap className="w-5 h-5" />
+          <div className="w-11 h-11 rounded-[14px] bg-[#E8F8F2] text-[#0F6A52] flex items-center justify-center shrink-0">
+            <GraduationCap className="w-5 h-5" strokeWidth={2} />
           </div>
           <div className="flex flex-col">
-            <span className="text-[12px] text-gray-500">کلاس و ساعت برگزاری</span>
-            <h2 className="text-[17px] font-bold text-[#1D2228]">انتخاب کلاس فعال</h2>
+            <span className="text-[12.5px] text-slate-500">کلاس و ساعت برگزاری</span>
+            <h2 className="text-[18px] font-extrabold text-[#0F172A] leading-snug">
+              انتخاب کلاس فعال
+            </h2>
           </div>
         </div>
 
-        <select
-          value={selectedCourse?.id ?? 0}
-          onChange={(e) => onSelectCourse(Number(e.target.value))}
-          className="w-full rounded-[14px] border border-gray-300 bg-white px-3.5 py-2.5 text-[15px] font-semibold text-[#1D2228] focus:outline-none focus:border-[#3955B2] cursor-pointer"
-        >
-          <option value={0}>انتخاب کلاس مورد نظر...</option>
-          {courses.map((c) => (
-            <option key={c.id} value={c.id}>
-              {formatCourseWithSchedule(c)}
-            </option>
-          ))}
-        </select>
+        <div className="relative w-full h-[50px] rounded-[16px] border border-slate-200 bg-white flex items-center px-3.5 hover:border-[#0F766E]/50 transition">
+          <CalendarDays className="w-5 h-5 text-slate-500 shrink-0 pointer-events-none" />
+          <select
+            ref={courseSelectRef}
+            value={selectedCourse?.id ?? 0}
+            onChange={(e) => onSelectCourse(Number(e.target.value))}
+            className="flex-1 min-w-0 h-full appearance-none bg-transparent px-2.5 text-[14.5px] font-bold text-[#0F172A] focus:outline-none cursor-pointer pl-7"
+          >
+            <option value={0}>انتخاب کلاس مورد نظر...</option>
+            {courses.map((c) => (
+              <option key={c.id} value={c.id}>
+                {formatCourseWithSchedule(c)}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        </div>
 
         {selectedCourse && (
           <button
@@ -306,7 +347,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
               setRefreshBanner('گزارش با آخرین داده‌های ثبت‌شده به‌روزرسانی شد.');
               setTimeout(() => setRefreshBanner(''), 2500);
             }}
-            className="no-print w-full h-[46px] rounded-[14px] bg-[#DCE4FF] hover:bg-[#ced9ff] text-[#1D2B4F] font-semibold text-[14px] flex items-center justify-center gap-2 transition cursor-pointer"
+            className="no-print w-full h-[46px] rounded-full bg-[#DCF5EC] hover:bg-[#CCFBF1] text-[#0F6A52] font-bold text-[14px] flex items-center justify-center gap-2 transition cursor-pointer"
           >
             <RefreshCw className="w-4 h-4" />
             <span>به‌روزرسانی و واکشی گزارش</span>
@@ -314,40 +355,68 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
         )}
 
         {refreshBanner && (
-          <p className="text-[12px] text-[#1E7E52] text-center font-medium">{refreshBanner}</p>
+          <p className="text-[12px] text-[#0F6A52] text-center font-semibold">{refreshBanner}</p>
         )}
       </section>
 
       {!selectedCourse ? (
-        <section className="flex-1 min-h-[280px] rounded-[24px] bg-white p-6 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col items-center justify-center text-center gap-4">
-          <div className="w-16 h-16 rounded-full bg-[#EEF2FF] text-[#3955B2] flex items-center justify-center">
-            <BarChart2 className="w-8 h-8" />
+        <section className="rounded-[26px] bg-gradient-to-b from-[#EDF9F4] to-[#FFFFFF] border border-[#D4EFE4] px-6 py-10 shadow-[0_4px_20px_rgba(15,118,110,0.06)] flex flex-col items-center justify-center text-center gap-5">
+          <div className="w-20 h-20 rounded-full bg-white shadow-[0_8px_24px_rgba(15,118,110,0.14)] p-1.5 flex items-center justify-center">
+            <div className="w-full h-full rounded-full bg-gradient-to-br from-[#D1FAE5] to-[#99F6E4] flex items-center justify-center">
+              <BarChart2 className="w-8 h-8 text-[#0F6A52]" strokeWidth={2.4} />
+            </div>
           </div>
-          <p className="text-[16px] font-semibold text-[#1D2228] leading-relaxed max-w-[300px]">
+
+          <p className="text-[16.5px] font-extrabold text-[#0F172A] leading-relaxed max-w-[290px]">
             لطفاً برای مشاهده گزارش، کلاس مورد نظر را انتخاب نمایید.
           </p>
+
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                courseSelectRef.current?.focus();
+                onNotify?.('ابتدا کلاس مورد نظر را از کادر بالا انتخاب کنید.');
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#E8F8F2] hover:bg-[#DCF5EC] text-[#0F6A52] text-[13px] font-bold cursor-pointer transition"
+            >
+              <CalendarDays className="w-4 h-4 shrink-0" />
+              <span>گزارش جلسات</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                courseSelectRef.current?.focus();
+                onNotify?.('برای دریافت خروجی اکسل، ابتدا کلاس را انتخاب کنید.');
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#E8F8F2] hover:bg-[#DCF5EC] text-[#0F6A52] text-[13px] font-bold cursor-pointer transition"
+            >
+              <FileSpreadsheet className="w-4 h-4 shrink-0" />
+              <span>خروجی اکسل</span>
+            </button>
+          </div>
         </section>
       ) : (
         <>
 
       {/* Card 2: شاخص کلی انضباط و حضور */}
-      <section className="rounded-[24px] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col gap-3.5">
+      <section className="rounded-[24px] bg-white p-4 shadow-[0_3px_14px_rgba(15,23,42,0.05)] border border-slate-100 flex flex-col gap-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-full bg-[#DCF3E7] text-[#1E7E52] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-full bg-[#DCF5EC] text-[#0F6A52] flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-[15.5px] font-bold text-[#1D2228] leading-snug">
+              <h3 className="text-[15.5px] font-bold text-[#0F172A] leading-snug">
                 شاخص کلی انضباط و حضور
               </h3>
-              <p className="text-[12px] text-gray-500 leading-relaxed">
+              <p className="text-[12px] text-slate-500 leading-relaxed">
                 کلاس: {courseDisplayName}
               </p>
             </div>
           </div>
           <span
-            className="px-3 py-1 rounded-full text-[12px] font-semibold whitespace-nowrap shrink-0"
+            className="px-3 py-1 rounded-full text-[12px] font-bold whitespace-nowrap shrink-0"
             style={{ backgroundColor: statusBadge.bg, color: statusBadge.color }}
           >
             {statusBadge.label}
@@ -356,10 +425,10 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
 
         <div className="flex items-center justify-between gap-4 py-1">
           <div className="flex flex-col gap-1">
-            <span className="text-[21px] font-bold text-[#1D2228]">
+            <span className="text-[21px] font-extrabold text-[#0F172A] tabular-nums">
               {formatPercent(metrics.overallRate)}٪ حاضر
             </span>
-            <span className="text-[13px] text-gray-500">
+            <span className="text-[13px] text-slate-500">
               {metrics.totalAbsences === 0
                 ? 'بدون غیبت ثبت‌شده در کلاس'
                 : `${toPersianDigits(metrics.totalAbsences)} غیبت ثبت‌شده در کلاس`}
@@ -369,40 +438,56 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
             percent={Math.round(metrics.overallRate)}
             size={84}
             strokeWidth={7}
-            color="#2FA06A"
-            trackColor="#E5E7EB"
+            color={
+              metrics.bannedStudents.length > 0
+                ? '#E11D48'
+                : metrics.borderlineStudents.length > 0
+                  ? '#D97706'
+                  : '#059669'
+            }
+            trackColor="#E2E8F0"
+            labelColor="#0F172A"
             labelSizeClass="text-[16px]"
           />
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
-          <div className="rounded-[16px] bg-[#F5F6F8] p-3 flex flex-col gap-1">
-            <span className="text-[12px] text-gray-500">دانشجویان در مرز غیبت</span>
-            <span className="text-[16px] font-bold text-[#1D2228]">
-              {toPersianDigits(metrics.borderlineCount)} دانشجو
+          <div className="rounded-[16px] bg-[#F4F9F7] border border-slate-100 p-3 flex flex-col gap-1">
+            <span className="text-[12px] text-slate-500">محروم / در مرز امتحان</span>
+            <span className="text-[15.5px] font-extrabold text-[#0F172A] tabular-nums">
+              {maxAbsences === 0
+                ? 'غیرفعال'
+                : metrics.bannedStudents.length === 0 && metrics.borderlineStudents.length === 0
+                  ? '۰ دانشجو'
+                  : `${toPersianDigits(metrics.bannedStudents.length)} محروم · ${toPersianDigits(metrics.borderlineStudents.length)} مرز`}
             </span>
           </div>
-          <div className="rounded-[16px] bg-[#F5F6F8] p-3 flex flex-col gap-1">
-            <span className="text-[12px] text-gray-500">تعداد جلسات دایر</span>
-            <span className="text-[16px] font-bold text-[#1E7E52]">
-              {toPersianDigits(sessions.length)} جلسه
+          <div className="rounded-[16px] bg-[#F4F9F7] border border-slate-100 p-3 flex flex-col gap-1">
+            <span className="text-[12px] text-slate-500">تعداد جلسات دایر</span>
+            <span className="text-[16px] font-extrabold text-[#0F6A52] tabular-nums">
+              {toPersianDigits(activeSessions.length)} جلسه
+              {cancelledSessionsCount > 0 && (
+                <span className="text-[11px] font-semibold text-slate-500 mr-1">
+                  ({toPersianDigits(cancelledSessionsCount)} تعطیل)
+                </span>
+              )}
             </span>
           </div>
         </div>
       </section>
 
       {/* Card 3: گزارش وضعیت کل کلاس */}
-      <section className="rounded-[24px] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col gap-3">
+      <section className="rounded-[24px] bg-white p-4 shadow-[0_3px_14px_rgba(15,23,42,0.05)] border border-slate-100 flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-full bg-[#E8EEFF] text-[#3955B2] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-full bg-[#DCF5EC] text-[#0F6A52] flex items-center justify-center shrink-0">
               <BarChart2 className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-[15.5px] font-bold text-[#1D2228] leading-snug">
+              <h3 className="text-[15.5px] font-bold text-[#0F172A] leading-snug">
                 گزارش وضعیت کل کلاس
               </h3>
-              <p className="text-[12px] text-gray-500 leading-relaxed">{courseDisplayName}</p>
+              <p className="text-[12px] text-slate-500 leading-relaxed">{courseDisplayName}</p>
             </div>
           </div>
           <ExportButtons
@@ -411,14 +496,26 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
             onExcel={() =>
               void runExport(
                 () =>
-                  exportCourseSummaryXlsx(courseDisplayName, reports, sessions, courseAttendance),
+                  exportCourseSummaryXlsx(
+                    courseDisplayName,
+                    reports,
+                    sessions,
+                    courseAttendance,
+                    maxAbsences,
+                  ),
                 'فایل اکسل گزارش کل کلاس',
               )
             }
             onPdf={() =>
               void runExport(
                 () =>
-                  exportCourseSummaryPdf(courseDisplayName, reports, sessions, courseAttendance),
+                  exportCourseSummaryPdf(
+                    courseDisplayName,
+                    reports,
+                    sessions,
+                    courseAttendance,
+                    maxAbsences,
+                  ),
                 'فایل PDF گزارش کل کلاس',
               )
             }
@@ -487,80 +584,184 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
           </div>
         </div>
 
-        {/* Red Alert: 4 or more absences (بیش از ۳ جلسه غیبت) */}
-        <div className="rounded-[16px] bg-[#FDE8EC] border border-[#E5738A]/70 p-3.5 flex flex-col gap-2">
-          <div className="flex items-center gap-2 text-[#C23B58] font-bold text-[13.5px]">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>دانشجویان با بیش از ۳ جلسه غیبت (۴ جلسه و بیشتر):</span>
-          </div>
-
-          {metrics.fourPlusAbsent.length === 0 ? (
-            <p className="text-[12.5px] text-[#9B2C44]/80">
-              در حال حاضر هیچ دانشجویی ۴ جلسه یا بیشتر غیبت نداشته است.
-            </p>
-          ) : (
-            <div className="flex flex-col gap-1.5">
-              {metrics.fourPlusAbsent.map((r) => (
-                <div
-                  key={r.studentId}
-                  className="rounded-xl bg-white px-3 py-2 flex items-center justify-between gap-2 border border-[#F5B8C4]"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <User className="w-4 h-4 text-[#C23B58] shrink-0" />
-                    <span className="font-semibold text-[13.5px] text-[#C23B58] truncate">
-                      {r.fullName} ({toPersianDigits(r.studentNumber)})
-                    </span>
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#C23B58] text-white text-[12px] font-bold shrink-0">
-                    {toPersianDigits(r.absentCount)} غیبت
-                  </span>
-                </div>
-              ))}
+        {/* University standard max unexcused absence limit control */}
+        <div className="rounded-[16px] bg-[#F8FAFC] border border-slate-200/80 px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-start gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-[#C23B58] shrink-0 mt-0.5" />
+            <div className="flex flex-col">
+              <span className="text-[13.5px] font-bold text-[#0F172A]">
+                حداکثر غیبت غیرموجه مجاز
+              </span>
+              <span className="text-[11.5px] text-slate-500">
+                بیش از این تعداد = منع از شرکت در امتحان (استاندارد: ۳ جلسه)
+              </span>
             </div>
-          )}
-        </div>
-
-        {/* Critical attendance threshold input + alert */}
-        <div className="flex items-center justify-between gap-3 pt-1">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-[#C23B58] shrink-0" />
-            <span className="text-[13.5px] font-medium text-[#1D2228]">
-              حداقل درصد حضور مجاز (آستانه بحرانی)
-            </span>
           </div>
           <input
             type="number"
             min={0}
-            max={100}
-            value={minAllowedPercent}
+            max={30}
+            value={maxAbsences}
             onChange={(e) => {
               const v = Number.parseInt(e.target.value || '0', 10);
-              setMinAllowedPercent(Math.max(0, Math.min(100, Number.isNaN(v) ? 0 : v)));
+              const next = Math.max(0, Math.min(30, Number.isNaN(v) ? 0 : v));
+              onUpdateMaxAbsences?.(selectedCourse.id, next);
             }}
-            className="w-20 rounded-xl border border-gray-300 px-3 py-1.5 text-center font-bold text-[15px] focus:outline-none focus:border-[#C23B58]"
+            className="w-16 shrink-0 rounded-xl border border-gray-300 bg-white px-2.5 py-1.5 text-center font-bold text-[15px] focus:outline-none focus:border-[#0F766E] tabular-nums"
           />
         </div>
 
-        {metrics.belowThreshold.length > 0 && (
-          <div className="rounded-[16px] bg-[#FDE8EC]/80 border border-[#E5738A]/50 p-3 flex flex-col gap-2">
-            <div className="flex items-center gap-1.5 text-[#C23B58] font-bold text-[13px]">
+        {/* Red Alert: barred from exam (> maxAbsences unexcused absences) */}
+        {maxAbsences > 0 && (
+          <div className="rounded-[16px] bg-[#FFF1F2] border border-[#FECDD3] p-3.5 flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-[#BE123C] font-bold text-[13.5px]">
               <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>دانشجویان با حضور کمتر از {toPersianDigits(minAllowedPercent)}٪:</span>
+              <span>
+                محروم از امتحان (بیش از {toPersianDigits(maxAbsences)} جلسه غیبت غیرموجه):
+              </span>
+            </div>
+
+            {metrics.bannedStudents.length === 0 ? (
+              <p className="text-[12.5px] text-[#9F1239]/80">
+                در حال حاضر هیچ دانشجویی بیش از {toPersianDigits(maxAbsences)} غیبت غیرموجه ندارد.
+              </p>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                {metrics.bannedStudents.map((r) => {
+                  const studentObj = studentById.get(r.studentId);
+                  return (
+                    <div
+                      key={r.studentId}
+                      className="rounded-xl bg-white px-3 py-2 flex items-center justify-between gap-2 border border-[#FECDD3]"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <User className="w-4 h-4 text-[#BE123C] shrink-0" />
+                        <span className="font-semibold text-[13px] text-[#BE123C] truncate">
+                          {r.fullName} ({toPersianDigits(r.studentNumber)})
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {studentObj && (
+                          <button
+                            type="button"
+                            aria-label="اشتراک‌گذاری وضعیت"
+                            onClick={async () => {
+                              try {
+                                const res = await shareStudentStatus({
+                                  student: studentObj,
+                                  report: r,
+                                  courseTitle: courseDisplayName,
+                                  maxAbsences,
+                                });
+                                if (res === 'copied') {
+                                  onNotify?.(`گزارش وضعیت «${r.fullName}» کپی شد.`);
+                                }
+                              } catch {
+                                onNotify?.('اشتراک‌گذاری ناموفق بود.');
+                              }
+                            }}
+                            className="p-1 rounded-full hover:bg-[#DCF5EC] text-[#0F6A52] cursor-pointer transition"
+                          >
+                            <Share2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#E11D48] text-white text-[11.5px] font-bold tabular-nums">
+                          {toPersianDigits(r.unexcusedCount)} غیرموجه
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Amber Warning: exactly at the limit (borderline) */}
+        {maxAbsences > 0 && metrics.borderlineStudents.length > 0 && (
+          <div className="rounded-[16px] bg-[#FFFBEB] border border-[#FDE68A] p-3.5 flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-[#B45309] font-bold text-[13.5px]">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>
+                در آستانه محرومیت ({toPersianDigits(maxAbsences)} غیبت غیرموجه — با غیبت بعدی محروم می‌شوند):
+              </span>
             </div>
             <div className="flex flex-col gap-1.5">
-              {metrics.belowThreshold.map(({ report, rate }) => (
-                <div
-                  key={report.studentId}
-                  className="rounded-xl bg-white px-3 py-2 flex items-center justify-between gap-2"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <User className="w-4 h-4 text-[#C23B58] shrink-0" />
-                    <span className="font-semibold text-[13.5px] text-[#1D2228] truncate">
-                      {report.fullName} ({toPersianDigits(report.studentNumber)})
-                    </span>
+              {metrics.borderlineStudents.map((r) => {
+                const studentObj = studentById.get(r.studentId);
+                return (
+                  <div
+                    key={r.studentId}
+                    className="rounded-xl bg-white px-3 py-2 flex items-center justify-between gap-2 border border-[#FDE68A]"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <User className="w-4 h-4 text-[#B45309] shrink-0" />
+                      <span className="font-semibold text-[13px] text-[#92400E] truncate">
+                        {r.fullName} ({toPersianDigits(r.studentNumber)})
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {studentObj && (
+                        <button
+                          type="button"
+                          aria-label="اشتراک‌گذاری وضعیت"
+                          onClick={async () => {
+                            try {
+                              const res = await shareStudentStatus({
+                                student: studentObj,
+                                report: r,
+                                courseTitle: courseDisplayName,
+                                maxAbsences,
+                              });
+                              if (res === 'copied') {
+                                onNotify?.(`گزارش وضعیت «${r.fullName}» کپی شد.`);
+                              }
+                            } catch {
+                              onNotify?.('اشتراک‌گذاری ناموفق بود.');
+                            }
+                          }}
+                          className="p-1 rounded-full hover:bg-[#DCF5EC] text-[#0F6A52] cursor-pointer transition"
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] text-[11.5px] font-bold tabular-nums">
+                        {toPersianDigits(r.unexcusedCount)} غیرموجه
+                      </span>
+                    </div>
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#FDE8EC] text-[#C23B58] text-[12px] font-bold shrink-0">
-                    {formatPercent(rate)}٪
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Activity Scores Summary */}
+        {metrics.topScored.length > 0 && (
+          <div className="rounded-[16px] bg-[#F4F9F7] border border-[#D4EFE4] p-3.5 flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-[#0F6A52] font-bold text-[13.5px]">
+              <Award className="w-4 h-4 shrink-0" />
+              <span>امتیاز فعالیت کلاسی دانشجویان:</span>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              {metrics.topScored.map((r) => (
+                <div
+                  key={r.studentId}
+                  className="rounded-xl bg-white px-3 py-2 flex items-center justify-between gap-2 border border-slate-100"
+                >
+                  <span className="text-[13px] font-semibold text-[#0F172A] truncate">
+                    {r.fullName}
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[12px] font-extrabold tabular-nums shrink-0 ${
+                      r.totalScore > 0
+                        ? 'bg-[#DCF5EC] text-[#0F6A52]'
+                        : 'bg-[#FFE4E6] text-[#BE123C]'
+                    }`}
+                  >
+                    {r.totalScore > 0
+                      ? `+${toPersianDigits(r.totalScore)}`
+                      : toPersianDigits(r.totalScore)}
                   </span>
                 </div>
               ))}
@@ -570,17 +771,17 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
       </section>
 
       {/* Card 4: گزارش جلسات خاص */}
-      <section className="rounded-[24px] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col gap-3">
+      <section className="rounded-[24px] bg-white p-4 shadow-[0_3px_14px_rgba(15,23,42,0.05)] border border-slate-100 flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-full bg-[#E8EEFF] text-[#3955B2] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-full bg-[#DCF5EC] text-[#0F6A52] flex items-center justify-center shrink-0">
               <Calendar className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-[15.5px] font-bold text-[#1D2228] leading-snug">
+              <h3 className="text-[15.5px] font-bold text-[#0F172A] leading-snug">
                 گزارش جلسات خاص
               </h3>
-              <p className="text-[12px] text-gray-500 leading-relaxed">{courseDisplayName}</p>
+              <p className="text-[12px] text-slate-500 leading-relaxed">{courseDisplayName}</p>
             </div>
           </div>
           <ExportButtons
@@ -616,43 +817,64 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
         </div>
 
         {sessions.length === 0 ? (
-          <p className="text-[13px] text-gray-500 py-2">
+          <p className="text-[13px] text-slate-500 py-2">
             هنوز جلسه‌ای برای این کلاس ثبت نشده است.
           </p>
         ) : (
           <>
             <div className="flex flex-col gap-1.5">
-              <span className="text-[13.5px] font-medium text-[#1D2228]">
+              <span className="text-[13.5px] font-medium text-[#0F172A]">
                 جلسه کلاس {courseDisplayName}:
               </span>
               <select
                 value={selectedSessionId}
                 onChange={(e) => setSelectedSessionId(Number(e.target.value))}
-                className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-[14px] font-semibold text-[#1D2228] focus:outline-none focus:border-[#3955B2] cursor-pointer"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[14px] font-semibold text-[#0F172A] focus:outline-none focus:border-[#0F766E] cursor-pointer"
               >
                 {sessions.map((s) => (
                   <option key={s.id} value={s.id}>
-                    جلسه {toPersianDigits(s.sessionNumber)} ({toPersianDigits(persianDate(s.dateMillis))})
+                    جلسه {toPersianDigits(s.sessionNumber)}
+                    {s.sessionType === 'CANCELLED'
+                      ? ' [تعطیل]'
+                      : s.sessionType === 'MAKEUP'
+                        ? ' [جبرانی]'
+                        : ''}{' '}
+                    ({toPersianDigits(persianDate(s.dateMillis))})
                   </option>
                 ))}
               </select>
             </div>
 
-            {selectedSessionData &&
+            {selectedSession?.note?.trim() && (
+              <div className="rounded-[14px] bg-[#F4F9F7] border border-[#D4EFE4] px-3 py-2 flex items-start gap-2 text-[12.5px] text-slate-700 leading-relaxed">
+                <StickyNote className="w-4 h-4 text-[#0F6A52] shrink-0 mt-0.5" />
+                <span className="whitespace-pre-wrap break-words">{selectedSession.note}</span>
+              </div>
+            )}
+
+            {selectedSession?.sessionType === 'CANCELLED' ? (
+              <div className="rounded-[16px] bg-[#FEF3C7] border border-[#FDE68A] p-3.5 flex items-center gap-2.5 text-[#92400E]">
+                <AlertTriangle className="w-5 h-5 shrink-0" />
+                <span className="text-[13.5px] font-semibold">
+                  این جلسه تعطیل/کنسل ثبت شده و در درصد حضور محاسبه نمی‌شود.
+                </span>
+              </div>
+            ) : (
+              selectedSessionData &&
               (selectedSessionData.absentees.length === 0 ? (
-                <div className="rounded-[16px] bg-[#DCF3E7] p-3.5 flex items-center gap-2.5 text-[#1E7E52]">
+                <div className="rounded-[16px] bg-[#DCF5EC] p-3.5 flex items-center gap-2.5 text-[#0F6A52]">
                   <CheckCircle2 className="w-5 h-5 shrink-0" />
                   <span className="text-[13.5px] font-semibold">
                     غایبین جلسه انتخاب‌شده: غایبی ثبت نشده
                   </span>
                 </div>
               ) : (
-                <div className="rounded-[16px] bg-[#FDE8EC] border border-[#E5738A]/50 p-3.5 flex flex-col gap-2">
-                  <div className="flex items-center justify-between text-[#C23B58] font-bold text-[13.5px]">
+                <div className="rounded-[16px] bg-[#FFF1F2] border border-[#FECDD3] p-3.5 flex flex-col gap-2">
+                  <div className="flex items-center justify-between text-[#BE123C] font-bold text-[13.5px]">
                     <span>
                       غایبین جلسه ({toPersianDigits(selectedSessionData.absentees.length)} نفر):
                     </span>
-                    <span className="text-[12px] font-medium text-gray-600">
+                    <span className="text-[12px] font-medium text-slate-600">
                       حاضر: {toPersianDigits(selectedSessionData.presentCount)} · تأخیر:{' '}
                       {toPersianDigits(selectedSessionData.lateCount)}
                     </span>
@@ -664,37 +886,38 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                         className="rounded-xl bg-white px-3 py-2 flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
-                          <p className="text-[13.5px] font-semibold text-[#1D2228] truncate">
+                          <p className="text-[13.5px] font-semibold text-[#0F172A] truncate">
                             {student.fullName} ({toPersianDigits(student.studentNumber)})
                           </p>
                           {record.note && (
-                            <p className="text-[11.5px] text-gray-500 truncate">{record.note}</p>
+                            <p className="text-[11.5px] text-slate-500 truncate">{record.note}</p>
                           )}
                         </div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#FDE8EC] text-[#C23B58] text-[11.5px] font-semibold shrink-0">
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#FFE4E6] text-[#BE123C] text-[11.5px] font-semibold shrink-0">
                           {record.absenceType === 'EXCUSED' ? 'موجه' : 'غیرموجه'}
                         </span>
                       </div>
                     ))}
                   </div>
                 </div>
-              ))}
+              ))
+            )}
           </>
         )}
       </section>
 
       {/* Card 5: گزارش زمانی و تکمیلی */}
-      <section className="rounded-[24px] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col gap-3.5">
+      <section className="rounded-[24px] bg-white p-4 shadow-[0_3px_14px_rgba(15,23,42,0.05)] border border-slate-100 flex flex-col gap-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-full bg-[#E8EEFF] text-[#3955B2] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-full bg-[#DCF5EC] text-[#0F6A52] flex items-center justify-center shrink-0">
               <Clock className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-[15.5px] font-bold text-[#1D2228] leading-snug">
+              <h3 className="text-[15.5px] font-bold text-[#0F172A] leading-snug">
                 گزارش زمانی و تکمیلی
               </h3>
-              <p className="text-[12px] text-gray-500 leading-relaxed">{courseDisplayName}</p>
+              <p className="text-[12px] text-slate-500 leading-relaxed">{courseDisplayName}</p>
             </div>
           </div>
           <ExportButtons
@@ -740,7 +963,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                 <span className="text-[13.5px] text-[#1D2228]">
                   دوره زمانی: {toPersianDigits(m.monthKey)}
                 </span>
-                <span className="px-3 py-1 rounded-full bg-[#DCE4FF] text-[#1D2B4F] text-[12.5px] font-semibold">
+                <span className="px-3 py-1 rounded-full bg-[#DCF5EC] text-[#0F6A52] text-[12.5px] font-bold">
                   {toPersianDigits(m.count)} جلسه
                 </span>
               </div>
@@ -749,33 +972,45 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
         </div>
 
         <div className="flex flex-col gap-2">
-          <h4 className="text-[14px] font-bold text-[#1D2228]">جلسات با بیشترین غیبت:</h4>
+          <h4 className="text-[14px] font-bold text-[#0F172A]">جلسات با بیشترین غیبت:</h4>
           {sessionsWithMostAbsences.length === 0 ? (
-            <p className="text-[13px] text-gray-500">جلسه‌ای ثبت نشده است.</p>
+            <p className="text-[13px] text-slate-500">جلسه‌ای ثبت نشده است.</p>
           ) : (
-            sessionsWithMostAbsences.map(({ session, absentStudents }) => (
-              <div
-                key={session.id}
-                className="rounded-[14px] bg-[#F5F6F8] p-3 flex flex-col gap-2"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[13.5px] font-medium text-[#1D2228]">
-                    جلسه {toPersianDigits(session.sessionNumber)} · {courseDisplayName} (
-                    {toPersianDigits(persianDate(session.dateMillis))})
-                  </span>
-                  <span
-                    className={`px-3 py-1 rounded-full text-[12px] font-semibold ${
-                      absentStudents.length > 0
-                        ? 'bg-[#FDE8EC] text-[#C23B58]'
-                        : 'bg-[#DCF3E7] text-[#1E7E52]'
-                    }`}
-                  >
-                    {toPersianDigits(absentStudents.length)} غایب
-                  </span>
-                </div>
+            sessionsWithMostAbsences.map(({ session, absentStudents }) => {
+              const isCancel = session.sessionType === 'CANCELLED';
+              const isMake = session.sessionType === 'MAKEUP';
+              return (
+                <div
+                  key={session.id}
+                  className="rounded-[14px] bg-[#F4F9F7] border border-slate-100 p-3 flex flex-col gap-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13.5px] font-medium text-[#0F172A] flex items-center gap-1.5 flex-wrap">
+                      <span>
+                        جلسه {toPersianDigits(session.sessionNumber)} · {courseDisplayName} (
+                        {toPersianDigits(persianDate(session.dateMillis))})
+                      </span>
+                      {isMake && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#E0E7FF] text-[#3730A3] text-[10.5px] font-bold">
+                          جبرانی
+                        </span>
+                      )}
+                    </span>
+                    <span
+                      className={`px-3 py-1 rounded-full text-[12px] font-bold shrink-0 ${
+                        isCancel
+                          ? 'bg-slate-200 text-slate-700'
+                          : absentStudents.length > 0
+                            ? 'bg-[#FFE4E6] text-[#BE123C]'
+                            : 'bg-[#DCF5EC] text-[#0F6A52]'
+                      }`}
+                    >
+                      {isCancel ? 'تعطیل' : `${toPersianDigits(absentStudents.length)} غایب`}
+                    </span>
+                  </div>
 
-                {absentStudents.length > 0 && (
-                  <div className="flex flex-col gap-1.5">
+                  {!isCancel && absentStudents.length > 0 && (
+                    <div className="flex flex-col gap-1.5">
                     {absentStudents.map((s) => (
                       <div
                         key={s.id}
@@ -790,7 +1025,8 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                   </div>
                 )}
               </div>
-            ))
+              );
+            })
           )}
         </div>
       </section>

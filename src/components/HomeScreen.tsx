@@ -1,16 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Archive,
+  Bell,
   BookOpen,
   CalendarDays,
   ChevronLeft,
-  FileText,
+  Clock,
   Pencil,
   Plus,
   Sparkles,
   Trash2,
   Users,
 } from 'lucide-react';
+import heroBannerBg from '../assets/images/hero_banner_bg_1797776690683.jpg';
 import { Course } from '../types';
+import { UpcomingClassInfo } from '../utils/reminders';
 import { formatCourseSchedule, persianFullDate, toPersianDigits } from '../utils/persian';
 import { EmptyState, ModalDialog } from './CommonUI';
 
@@ -19,6 +23,7 @@ interface HomeScreenProps {
   totalStudentsCount: number;
   studentCounts: Record<number, number>;
   sessionCounts: Record<number, number>;
+  upcomingClass?: UpcomingClassInfo | null;
   onAdd: () => void;
   onOpen: (course: Course) => void;
   onEdit: (course: Course) => void;
@@ -28,18 +33,24 @@ interface HomeScreenProps {
 const CARD_ACCENTS = [
   {
     strip: '#0F766E',
-    pillBg: 'bg-[#D1FAE5]',
-    pillText: 'text-[#065F46]',
+    iconBg: 'bg-[#CCFBF1]/85',
+    iconColor: 'text-[#0F766E]',
+    pillBg: 'bg-[#DCF5EC]',
+    pillText: 'text-[#0F6A52]',
   },
   {
-    strip: '#312E81',
-    pillBg: 'bg-[#DBEAFE]',
+    strip: '#3730A3',
+    iconBg: 'bg-[#E0E7FF]',
+    iconColor: 'text-[#3730A3]',
+    pillBg: 'bg-[#E0E7FF]/85',
     pillText: 'text-[#1E3A8A]',
   },
   {
     strip: '#D97706',
+    iconBg: 'bg-[#FEF3C7]',
+    iconColor: 'text-[#D97706]',
     pillBg: 'bg-[#FEF3C7]',
-    pillText: 'text-[#92400E]',
+    pillText: 'text-[#B45309]',
   },
 ] as const;
 
@@ -48,6 +59,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   totalStudentsCount,
   studentCounts,
   sessionCounts,
+  upcomingClass,
   onAdd,
   onOpen,
   onEdit,
@@ -56,10 +68,34 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const totalSessionsCount = Object.values(sessionCounts).reduce((sum, n) => sum + n, 0);
   const todayLabel = persianFullDate(Date.now());
 
+  const [selectedFilter, setSelectedFilter] = useState<string>('ALL_ACTIVE');
   const [actionTarget, setActionTarget] = useState<Course | null>(null);
   const pressTimerRef = useRef<number | null>(null);
   const pressStartRef = useRef<{ x: number; y: number } | null>(null);
   const longPressFiredRef = useRef(false);
+
+  const uniqueTerms = Array.from(
+    new Set(courses.filter((c) => c.isActive && c.term?.trim()).map((c) => c.term!.trim())),
+  );
+  const archivedCount = courses.filter((c) => !c.isActive).length;
+  const activeCount = courses.filter((c) => c.isActive).length;
+
+  const showFilterBar = uniqueTerms.length > 0 || archivedCount > 0;
+  const effectiveFilter =
+    !showFilterBar ||
+    (selectedFilter === 'ARCHIVE' && archivedCount === 0) ||
+    (selectedFilter !== 'ALL_ACTIVE' &&
+      selectedFilter !== 'ARCHIVE' &&
+      !uniqueTerms.includes(selectedFilter))
+      ? 'ALL_ACTIVE'
+      : selectedFilter;
+
+  const visibleCourses = courses.filter((c) => {
+    if (!showFilterBar) return true;
+    if (effectiveFilter === 'ARCHIVE') return !c.isActive;
+    if (effectiveFilter === 'ALL_ACTIVE') return c.isActive;
+    return c.isActive && (c.term?.trim() ?? '') === effectiveFilter;
+  });
 
   const clearPressTimer = () => {
     if (pressTimerRef.current !== null) {
@@ -110,66 +146,157 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <div className="flex flex-col flex-1 px-4 pt-3.5 pb-24 gap-4">
-      {/* Emerald-Teal Summary Card */}
-      <div className="relative overflow-hidden rounded-[22px] px-4 py-4 bg-gradient-to-l from-[#0F766E] to-[#115E59] text-white shadow-[0_10px_24px_rgba(15,118,110,0.22)] flex flex-col gap-3.5">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-12 h-12 rounded-[14px] bg-white/15 border border-white/15 flex items-center justify-center shrink-0">
-            <FileText className="w-6 h-6 text-white" strokeWidth={1.8} />
-          </div>
-          <div className="flex flex-col min-w-0">
-            <h2 className="text-[18px] font-bold text-white leading-snug truncate">
+      {/* Emerald-Teal Glassmorphic Hero Banner */}
+      <div className="relative overflow-hidden rounded-[24px] px-4 py-4 min-h-[148px] bg-[#065347] text-white shadow-[0_12px_28px_rgba(6,95,82,0.26)] flex flex-col justify-between gap-4">
+        <img
+          src={heroBannerBg}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-cover object-right pointer-events-none select-none"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-r from-[#043D34]/65 via-[#065347]/20 to-transparent pointer-events-none"
+        />
+
+        {/* Top text block aligned over clean dark left area, keeping cap visible on right */}
+        <div className="relative z-10 flex flex-col items-end gap-1.5 w-full">
+          <div dir="rtl" className="flex items-center gap-1.5">
+            <Sparkles className="w-4 h-4 text-emerald-200 shrink-0" strokeWidth={2} />
+            <h2 className="text-[20px] font-extrabold text-white leading-snug drop-shadow-xs">
               حضوربان کلاس‌ها
             </h2>
-            <span className="text-[12.5px] text-white/85 flex items-center gap-1.5 truncate mt-0.5">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-200 shrink-0" />
-              <span>{todayLabel}</span>
-            </span>
           </div>
+          <span
+            dir="rtl"
+            className="text-[12.5px] font-medium text-white/90 flex items-center gap-1.5"
+          >
+            <CalendarDays className="w-4 h-4 text-emerald-100 shrink-0" strokeWidth={1.9} />
+            <span>{todayLabel}</span>
+          </span>
         </div>
 
-        <div className="rounded-[14px] bg-white/12 border border-white/15 px-2.5 py-2.5 flex items-center justify-around">
-          <div className="flex items-center gap-1.5 text-[13px] font-semibold text-white">
-            <BookOpen className="w-4 h-4 text-emerald-100 shrink-0" />
-            <span className="tabular-nums font-bold">{toPersianDigits(courses.length)}</span>
-            <span className="text-white/90 font-medium">کلاس</span>
+        {/* Bottom glass capsule stat pills */}
+        <div className="relative z-10 flex items-center justify-end gap-1.5 sm:gap-2 flex-nowrap">
+          <div className="rounded-full bg-[#074F44]/55 border border-white/25 backdrop-blur-sm px-2.5 sm:px-3 py-1.5 text-[11.5px] sm:text-[12.5px] font-bold text-white inline-flex items-center gap-1 sm:gap-1.5 tabular-nums whitespace-nowrap shrink-0">
+            <CalendarDays className="w-3.5 h-3.5 text-emerald-100 shrink-0" strokeWidth={2} />
+            <span>{toPersianDigits(totalSessionsCount)}</span>
+            <span className="font-medium text-white/95">جلسه</span>
           </div>
 
-          <span className="w-px h-5 bg-white/25 shrink-0" />
-
-          <div className="flex items-center gap-1.5 text-[13px] font-semibold text-white">
-            <Users className="w-4 h-4 text-emerald-100 shrink-0" />
-            <span className="tabular-nums font-bold">{toPersianDigits(totalStudentsCount)}</span>
-            <span className="text-white/90 font-medium">دانشجو</span>
+          <div className="rounded-full bg-[#074F44]/55 border border-white/25 backdrop-blur-sm px-2.5 sm:px-3 py-1.5 text-[11.5px] sm:text-[12.5px] font-bold text-white inline-flex items-center gap-1 sm:gap-1.5 tabular-nums whitespace-nowrap shrink-0">
+            <Users className="w-3.5 h-3.5 text-emerald-100 shrink-0" strokeWidth={2} />
+            <span>{toPersianDigits(totalStudentsCount)}</span>
+            <span className="font-medium text-white/95">دانشجو</span>
           </div>
 
-          <span className="w-px h-5 bg-white/25 shrink-0" />
-
-          <div className="flex items-center gap-1.5 text-[13px] font-semibold text-white">
-            <CalendarDays className="w-4 h-4 text-emerald-100 shrink-0" />
-            <span className="tabular-nums font-bold">{toPersianDigits(totalSessionsCount)}</span>
-            <span className="text-white/90 font-medium">جلسه</span>
+          <div className="rounded-full bg-[#074F44]/55 border border-white/25 backdrop-blur-sm px-2.5 sm:px-3 py-1.5 text-[11.5px] sm:text-[12.5px] font-bold text-white inline-flex items-center gap-1 sm:gap-1.5 tabular-nums whitespace-nowrap shrink-0">
+            <BookOpen className="w-3.5 h-3.5 text-emerald-100 shrink-0" strokeWidth={2} />
+            <span>{toPersianDigits(courses.length)}</span>
+            <span className="font-medium text-white/95">کلاس</span>
           </div>
         </div>
       </div>
+
+      {/* Upcoming Class Reminder Banner */}
+      {upcomingClass && (
+        <button
+          type="button"
+          onClick={() => onOpen(upcomingClass.course)}
+          className="w-full text-right rounded-[18px] bg-gradient-to-l from-[#FEF3C7] to-[#FFFBEB] border border-[#FCD34D]/80 px-3.5 py-2.5 flex items-center justify-between gap-2.5 shadow-[0_3px_12px_rgba(217,119,6,0.12)] cursor-pointer transition active:scale-[0.99]"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#F59E0B] text-white flex items-center justify-center shrink-0">
+              <Bell className="w-4.5 h-4.5" strokeWidth={2.2} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[13px] font-extrabold text-[#92400E] truncate">
+                {upcomingClass.minutesUntil <= 0
+                  ? `کلاس «${upcomingClass.course.title}» در حال برگزاری است`
+                  : `یادآور: ${upcomingClass.course.title} تا ${toPersianDigits(upcomingClass.minutesUntil)} دقیقه دیگر`}
+              </p>
+              <p className="text-[11.5px] font-medium text-[#B45309] tabular-nums">
+                {toPersianDigits(formatCourseSchedule(upcomingClass.course))} · برای ثبت حضور لمس کنید
+              </p>
+            </div>
+          </div>
+          <ChevronLeft className="w-4 h-4 text-[#B45309] shrink-0" />
+        </button>
+      )}
 
       {/* Section Heading */}
       <div className="flex items-center justify-between px-0.5 pt-1">
         <h3 className="text-[17px] font-extrabold text-[#0F172A]">کلاس‌های من</h3>
         <span className="text-[12.5px] font-semibold text-slate-500 tabular-nums">
-          {toPersianDigits(courses.length)} کلاس
+          {toPersianDigits(visibleCourses.length)} کلاس
         </span>
       </div>
 
-      {courses.length === 0 ? (
+      {/* Term & Archive Filter Chips */}
+      {showFilterBar && (
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
+          <button
+            type="button"
+            onClick={() => setSelectedFilter('ALL_ACTIVE')}
+            className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-bold shrink-0 whitespace-nowrap transition cursor-pointer ${
+              effectiveFilter === 'ALL_ACTIVE'
+                ? 'bg-[#0F766E] text-white shadow-[0_3px_10px_rgba(15,118,110,0.22)]'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            همه فعال ({toPersianDigits(activeCount)})
+          </button>
+          {uniqueTerms.map((term) => (
+            <button
+              key={term}
+              type="button"
+              onClick={() => setSelectedFilter(term)}
+              className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-bold shrink-0 whitespace-nowrap transition cursor-pointer ${
+                effectiveFilter === term
+                  ? 'bg-[#0F766E] text-white shadow-[0_3px_10px_rgba(15,118,110,0.22)]'
+                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {term}
+            </button>
+          ))}
+          {archivedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedFilter('ARCHIVE')}
+              className={`inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-[12.5px] font-bold shrink-0 whitespace-nowrap transition cursor-pointer ${
+                effectiveFilter === 'ARCHIVE'
+                  ? 'bg-slate-700 text-white'
+                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <Archive className="w-3.5 h-3.5" />
+              <span>آرشیو ({toPersianDigits(archivedCount)})</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {visibleCourses.length === 0 ? (
         <div className="flex-1 flex items-center justify-center rounded-[20px] bg-white border border-slate-100 p-6 shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
           <EmptyState
-            title="هنوز کلاسی ثبت نشده است"
-            subtitle="برای شروع، دکمه‌ی «+ کلاس جدید» را لمس کنید."
+            title={
+              courses.length === 0
+                ? 'هنوز کلاسی ثبت نشده است'
+                : effectiveFilter === 'ARCHIVE'
+                  ? 'کلاس آرشیوشده‌ای وجود ندارد'
+                  : 'کلاسی در این ترم یافت نشد'
+            }
+            subtitle={
+              courses.length === 0
+                ? 'برای شروع، دکمه‌ی «+ کلاس جدید» را لمس کنید.'
+                : 'می‌توانید فیلتر ترم دیگری را انتخاب کنید یا کلاس جدید بسازید.'
+            }
           />
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          {courses.map((course, idx) => {
+          {visibleCourses.map((course, idx) => {
             const accent = CARD_ACCENTS[idx % CARD_ACCENTS.length];
             const sCount = studentCounts[course.id] ?? 0;
             const sesCount = sessionCounts[course.id] ?? 0;
@@ -179,7 +306,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             const subtitle =
               (schedule ? toPersianDigits(schedule) : '') ||
               course.description.trim() ||
-              (course.isActive ? 'برای ثبت حضور لمس کنید' : 'کلاس غیرفعال');
+              (course.isActive ? 'برای ثبت حضور لمس کنید' : 'کلاس آرشیوشده');
 
             return (
               <div
@@ -204,41 +331,65 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   }
                   onOpen(course);
                 }}
-                className={`group relative overflow-hidden rounded-[18px] bg-white px-4 pr-5 py-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.04)] border border-slate-100 flex items-center justify-between gap-3 cursor-pointer hover:shadow-[0_4px_14px_rgba(15,23,42,0.08)] active:scale-[0.99] transition-all select-none ${
-                  course.isActive ? '' : 'opacity-65'
+                className={`group relative overflow-hidden rounded-[20px] bg-white px-3.5 pr-4 py-3.5 shadow-[0_3px_14px_rgba(15,23,42,0.05)] border border-slate-100 flex items-center justify-between gap-2.5 cursor-pointer hover:shadow-[0_6px_18px_rgba(15,23,42,0.08)] active:scale-[0.99] transition-all select-none ${
+                  course.isActive ? '' : 'opacity-70'
                 }`}
               >
                 {/* Right-edge colored accent bar (RTL start edge) */}
                 <span
                   aria-hidden="true"
-                  className="absolute top-0 bottom-0 right-0 w-[5px]"
+                  className="absolute top-2 bottom-2 right-0 w-[4px] rounded-l-full"
                   style={{ backgroundColor: course.isActive ? accent.strip : '#CBD5E1' }}
                 />
 
-                {/* Course Title & Schedule */}
-                <div className="flex flex-col gap-1 min-w-0 flex-1">
-                  <p className="text-[17px] font-bold text-[#0F172A] leading-snug truncate">
-                    {course.title}
-                  </p>
-                  <p className="text-[13px] text-slate-500 truncate tabular-nums">
-                    {subtitle}
-                    {!course.isActive && (schedule || course.description.trim()) ? ' · غیرفعال' : ''}
-                  </p>
+                {/* Right: Book Icon Badge + Course Title & Schedule */}
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div
+                    className={`w-11 h-11 rounded-[14px] flex items-center justify-center shrink-0 ${
+                      course.isActive ? `${accent.iconBg} ${accent.iconColor}` : 'bg-slate-100 text-slate-400'
+                    }`}
+                  >
+                    <BookOpen className="w-5 h-5" strokeWidth={2} />
+                  </div>
+
+                  <div className="flex flex-col gap-1 min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <p className="text-[16px] font-extrabold text-[#0F172A] leading-snug truncate">
+                        {course.title}
+                      </p>
+                    </div>
+                    <p className="inline-flex items-center gap-1 text-[12.5px] text-slate-500 truncate tabular-nums">
+                      <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span className="truncate">
+                        {subtitle}
+                        {!course.isActive && (schedule || course.description.trim()) ? ' · آرشیو' : ''}
+                      </span>
+                    </p>
+                    {course.term?.trim() && (
+                      <span className="inline-flex self-start items-center px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10.5px] font-semibold">
+                        ترم {course.term}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
-                {/* Sessions Badge, Students Count & Chevron */}
-                <div className="flex items-center gap-2.5 shrink-0">
-                  <div className="flex flex-col items-center gap-1.5 min-w-[78px]">
+                {/* Vertical subtle divider */}
+                <span aria-hidden="true" className="w-px h-10 bg-slate-200/80 shrink-0" />
+
+                {/* Left: Sessions Pill, Students Count & Chevron */}
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-col items-center gap-1.5 min-w-[82px]">
                     <span
-                      className={`px-3 py-0.5 rounded-full text-[12px] font-bold whitespace-nowrap tabular-nums ${
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] font-bold whitespace-nowrap tabular-nums ${
                         course.isActive
                           ? `${accent.pillBg} ${accent.pillText}`
                           : 'bg-slate-100 text-slate-500'
                       }`}
                     >
-                      {toPersianDigits(sesCount)} جلسه
+                      <CalendarDays className="w-3 h-3 shrink-0" />
+                      <span>{toPersianDigits(sesCount)} جلسه</span>
                     </span>
-                    <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-slate-700 whitespace-nowrap tabular-nums">
+                    <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-slate-700 whitespace-nowrap tabular-nums">
                       <Users className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{sCount > 0 ? `${toPersianDigits(sCount)} دانشجو` : 'بدون دانشجو'}</span>
                     </span>
@@ -252,7 +403,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       )}
 
       {/* Floating + کلاس جدید capsule button (bottom-left in RTL) */}
-      <div className="fixed bottom-[82px] z-20 pointer-events-none w-full max-w-[540px] left-1/2 -translate-x-1/2 px-4 flex justify-end">
+      <div className="fixed bottom-[88px] z-20 pointer-events-none w-full max-w-[540px] left-1/2 -translate-x-1/2 px-4 flex justify-end">
         <button
           type="button"
           onClick={onAdd}

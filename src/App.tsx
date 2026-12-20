@@ -5,16 +5,21 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   BarChart2,
+  Bell,
   Check,
   Download,
   FileText,
+  Fingerprint,
   FolderDown,
   FolderOpen,
   Home,
   Info,
+  Lock,
   MoreVertical,
   Pencil,
+  Settings,
   Share2,
+  Shield,
   Trash2,
   Upload,
   Users,
@@ -40,7 +45,14 @@ import {
   updateSessionInState,
   updateStudentInState,
 } from './data/store';
-import { ClassSession, Course, HozorbanDatabaseState, Student } from './types';
+import {
+  AppSettings,
+  ClassSession,
+  Course,
+  HozorbanDatabaseState,
+  SessionType,
+  Student,
+} from './types';
 import {
   getLastSavedBackupMeta,
   LastBackupMeta,
@@ -54,6 +66,19 @@ import {
 } from './utils/backup';
 import { parseStudentRows, readStudentRowsFromFile } from './utils/excelImport';
 import { exportStudentsTemplateExcel } from './utils/reportExport';
+import {
+  getUpcomingClassToday,
+  maybeNotifyUpcomingClass,
+  requestReminderNotificationPermission,
+} from './utils/reminders';
+import {
+  generateSalt,
+  hashPin,
+  isBiometricSupported,
+  loadAppSettings,
+  registerBiometricCredential,
+  saveAppSettings,
+} from './utils/security';
 import {
   formatCourseWithSchedule,
   jalaliToMillis,
@@ -76,17 +101,45 @@ import { StudentsScreen } from './components/StudentsScreen';
 import { StudentDetailScreen } from './components/StudentDetailScreen';
 import { ReportsScreen } from './components/ReportsScreen';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { LockScreen } from './components/LockScreen';
 
 type Page = 'home' | 'course' | 'students' | 'student-detail' | 'reports';
 
 export function App() {
   const [db, setDb] = useState<HozorbanDatabaseState>(() => loadDatabase());
+  const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
+  const [locked, setLocked] = useState<boolean>(() => loadAppSettings().pinEnabled);
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
 
   useEffect(() => {
     saveDatabase(db);
   }, [db]);
 
+  useEffect(() => {
+    saveAppSettings(settings);
+  }, [settings]);
+
+  useEffect(() => {
+    void isBiometricSupported().then(setBiometricAvailable);
+  }, []);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const courses = useMemo(() => getCoursesSorted(db), [db]);
+
+  const upcomingClass = useMemo(() => {
+    return getUpcomingClassToday(courses, new Date(nowTick), settings.reminderMinutesBefore);
+  }, [courses, nowTick, settings.reminderMinutesBefore]);
+
+  useEffect(() => {
+    if (settings.reminderEnabled && upcomingClass) {
+      maybeNotifyUpcomingClass(upcomingClass, settings.reminderMinutesBefore);
+    }
+  }, [settings.reminderEnabled, settings.reminderMinutesBefore, upcomingClass]);
 
   const studentCounts = useMemo(() => {
     const map: Record<number, number> = {};
@@ -99,6 +152,7 @@ export function App() {
   const sessionCounts = useMemo(() => {
     const map: Record<number, number> = {};
     for (const s of db.sessions) {
+      if (s.sessionType === 'CANCELLED') continue;
       map[s.courseId] = (map[s.courseId] ?? 0) + 1;
     }
     return map;
@@ -113,6 +167,7 @@ export function App() {
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
   const [draftMillis, setDraftMillis] = useState<number>(0);
   const [draftNote, setDraftNote] = useState<string>('');
+  const [draftSessionType, setDraftSessionType] = useState<SessionType>('REGULAR');
   const [draftSeq, setDraftSeq] = useState<number>(0);
   const [attendanceDirty, setAttendanceDirty] = useState<boolean>(false);
 
@@ -133,6 +188,9 @@ export function App() {
   const [showBackupDialog, setShowBackupDialog] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
   const [showAboutDialog, setShowAboutDialog] = useState(false);
+  const [showSettingsDialog, setShowSettingsDialog] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [pinConfirm, setPinConfirm] = useState('');
   const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restoreLoadingList, setRestoreLoadingList] = useState(false);
@@ -146,15 +204,19 @@ export function App() {
   const [courseDescription, setCourseDescription] = useState('');
   const [courseWeekday, setCourseWeekday] = useState('');
   const [courseTime, setCourseTime] = useState('');
+  const [courseTerm, setCourseTerm] = useState('');
+  const [courseMaxAbsences, setCourseMaxAbsences] = useState('3');
   const [courseActiveEdit, setCourseActiveEdit] = useState(true);
 
   const [sessionDate, setSessionDate] = useState(() => persianDate(Date.now()));
   const [sessionNote, setSessionNote] = useState('');
+  const [sessionType, setSessionType] = useState<SessionType>('REGULAR');
 
   const [studentNumber, setStudentNumber] = useState('');
   const [studentFirstName, setStudentFirstName] = useState('');
   const [studentLastName, setStudentLastName] = useState('');
   const [studentPhone, setStudentPhone] = useState('');
+  const [studentNote, setStudentNote] = useState('');
   const [studentTargetCourseId, setStudentTargetCourseId] = useState<number>(0);
   const [showExcelCoursePick, setShowExcelCoursePick] = useState(false);
 
@@ -163,6 +225,7 @@ export function App() {
   const [editStudentLastName, setEditStudentLastName] = useState('');
   const [editStudentFirstName, setEditStudentFirstName] = useState('');
   const [editStudentPhone, setEditStudentPhone] = useState('');
+  const [editStudentNote, setEditStudentNote] = useState('');
 
   const [message, setMessage] = useState('');
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
@@ -296,10 +359,11 @@ export function App() {
         sessionNumber: nextSessionNumber,
         dateMillis: draftMillis,
         note: draftNote,
+        sessionType: draftSessionType,
       };
     }
     return sessions.find((s) => s.id === activeSessionId) ?? null;
-  }, [selectedCourse, activeSessionId, nextSessionNumber, draftMillis, draftNote, sessions]);
+  }, [selectedCourse, activeSessionId, nextSessionNumber, draftMillis, draftNote, draftSessionType, sessions]);
 
   const activeSessionIdVal = activeSession?.id ?? null;
   const initialAttendanceRecords = useMemo(() => {
@@ -360,6 +424,7 @@ export function App() {
       }
     }
     setEditStudentPhone(student.phone);
+    setEditStudentNote(student.note ?? '');
   };
 
   const hasAnyOverlay =
@@ -376,6 +441,7 @@ export function App() {
     showDeleteCourse ||
     showDeleteDetailStudent ||
     showBackupDialog ||
+    showSettingsDialog ||
     showAboutDialog ||
     showRestoreConfirm ||
     showExcelCoursePick ||
@@ -435,6 +501,10 @@ export function App() {
     }
     if (showBackupDialog) {
       setShowBackupDialog(false);
+      return;
+    }
+    if (showSettingsDialog) {
+      setShowSettingsDialog(false);
       return;
     }
     if (showAboutDialog) {
@@ -564,8 +634,19 @@ export function App() {
   };
 
   const applyBackupText = (text: string) => {
-    const { state, summary } = parseBackupFileText(text);
+    const { state, summary, settings: restoredSettings } = parseBackupFileText(text);
     setDb(state);
+    if (restoredSettings) {
+      setSettings((prev) => ({
+        ...prev,
+        ...(typeof restoredSettings.reminderEnabled === 'boolean'
+          ? { reminderEnabled: restoredSettings.reminderEnabled }
+          : {}),
+        ...(typeof restoredSettings.reminderMinutesBefore === 'number'
+          ? { reminderMinutesBefore: restoredSettings.reminderMinutesBefore }
+          : {}),
+      }));
+    }
     setAttendanceDirty(false);
     setNavOrigin('home');
     setPage('home');
@@ -662,8 +743,40 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#E2E8F0] flex justify-center">
-      <div className="w-full max-w-[540px] min-h-screen bg-[#F8FAFC] flex flex-col shadow-lg relative">
+    <div className="min-h-screen w-full bg-[#E2EAE7] flex justify-center">
+      <div className="w-full max-w-[540px] min-h-screen bg-[#F4F9F7] flex flex-col shadow-lg relative overflow-x-clip">
+        {/* Decorative subtle mint background waves */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 540 160"
+          className="pointer-events-none select-none absolute top-0 inset-x-0 w-full h-[160px] z-0"
+          preserveAspectRatio="none"
+        >
+          <path
+            d="M230,0 L540,0 L540,126 C460,118 395,86 340,46 C295,14 260,4 230,0 Z"
+            fill="#D8F3E8"
+            fillOpacity="0.65"
+          />
+          <path
+            d="M360,0 L540,0 L540,86 C485,80 435,55 395,25 C378,12 368,4 360,0 Z"
+            fill="#C7EFE0"
+            fillOpacity="0.45"
+          />
+        </svg>
+
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 540 150"
+          className="pointer-events-none select-none fixed bottom-0 w-full max-w-[540px] left-1/2 -translate-x-1/2 h-[150px] z-0"
+          preserveAspectRatio="none"
+        >
+          <path
+            d="M170,150 L540,150 L540,18 C470,22 415,62 355,104 C300,140 230,148 170,150 Z"
+            fill="#D5F2E6"
+            fillOpacity="0.72"
+          />
+        </svg>
+
         {/* Hidden file pickers */}
         <input
           ref={excelInputRef}
@@ -680,17 +793,17 @@ export function App() {
           onChange={handleBackupImportFile}
         />
 
-        {/* Clean White TopAppBar */}
-        <header className="sticky top-0 z-30 min-h-[60px] px-4 py-1.5 bg-white/95 backdrop-blur border-b border-slate-200/80 flex items-center justify-between text-[#0F172A] shrink-0">
+        {/* Clean TopAppBar blending over mint header curve */}
+        <header className="sticky top-0 z-30 min-h-[62px] px-4 py-1.5 bg-white/55 backdrop-blur-md flex items-center justify-between text-[#0F172A] shrink-0">
           {page === 'home' ? (
             <>
-              <div className="flex items-center gap-2.5 select-none">
+              <div className="flex items-center gap-2 select-none">
                 <img
-                  src="/pwa-192x192.png"
+                  src="/hozorban-logo.png"
                   alt="حضوربان"
-                  className="w-9 h-9 rounded-[11px] object-cover shrink-0 shadow-xs border border-slate-200/80"
+                  className="w-10 h-10 object-contain shrink-0"
                 />
-                <h1 className="text-[22px] leading-tight font-extrabold text-black tracking-tight">
+                <h1 className="text-[23px] leading-tight font-extrabold text-[#0F6A52] tracking-tight">
                   حضوربان
                 </h1>
               </div>
@@ -709,7 +822,7 @@ export function App() {
                   {menuOpen && (
                     <>
                       <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-                      <div className="absolute left-0 top-11 w-60 rounded-2xl bg-white text-[#0F172A] shadow-xl py-1.5 z-50 border border-slate-100">
+                      <div className="absolute left-0 top-11 w-64 rounded-2xl bg-white text-[#0F172A] shadow-xl py-1.5 z-50 border border-slate-100">
                         <button
                           type="button"
                           onClick={() => {
@@ -730,6 +843,33 @@ export function App() {
                         >
                           بازیابی از فایل پشتیبان
                         </button>
+                        <div className="my-1 border-t border-slate-100" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setPinInput('');
+                            setPinConfirm('');
+                            setShowSettingsDialog(true);
+                          }}
+                          className="w-full text-right px-4 py-2.5 text-[14px] text-[#0F172A] font-medium hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2"
+                        >
+                          <Settings className="w-4 h-4 text-[#0F766E] shrink-0" />
+                          <span>تنظیمات، یادآور و امنیت</span>
+                        </button>
+                        {settings.pinEnabled && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuOpen(false);
+                              setLocked(true);
+                            }}
+                            className="w-full text-right px-4 py-2.5 text-[14px] text-[#0F6A52] font-semibold hover:bg-[#F0FDFA] cursor-pointer flex items-center gap-2"
+                          >
+                            <Lock className="w-4 h-4 shrink-0" />
+                            <span>قفل کردن برنامه</span>
+                          </button>
+                        )}
                         <div className="my-1 border-t border-slate-100" />
                         <button
                           type="button"
@@ -761,6 +901,8 @@ export function App() {
                       setCourseDescription(activeCourseForEdit.description);
                       setCourseWeekday(activeCourseForEdit.weekday);
                       setCourseTime(activeCourseForEdit.classTime);
+                      setCourseTerm(activeCourseForEdit.term ?? '');
+                      setCourseMaxAbsences(String(activeCourseForEdit.maxAbsences ?? 3));
                       setCourseActiveEdit(activeCourseForEdit.isActive);
                       setShowEditCourseDialog(true);
                     }}
@@ -837,7 +979,13 @@ export function App() {
           ) : (
             <>
               <div className="flex items-center gap-1 min-w-[40px]">
-                {page === 'student-detail' && detailStudent ? (
+                {page === 'students' || page === 'reports' ? (
+                  <img
+                    src="/hozorban-logo.png"
+                    alt="حضوربان"
+                    className="w-9 h-9 object-contain shrink-0"
+                  />
+                ) : page === 'student-detail' && detailStudent ? (
                   <>
                     <button
                       type="button"
@@ -867,6 +1015,8 @@ export function App() {
                         setCourseDescription(activeCourseForEdit.description);
                         setCourseWeekday(activeCourseForEdit.weekday);
                         setCourseTime(activeCourseForEdit.classTime);
+                        setCourseTerm(activeCourseForEdit.term ?? '');
+                        setCourseMaxAbsences(String(activeCourseForEdit.maxAbsences ?? 3));
                         setCourseActiveEdit(activeCourseForEdit.isActive);
                         setShowEditCourseDialog(true);
                       }}
@@ -903,18 +1053,21 @@ export function App() {
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 flex flex-col overflow-y-auto">
+        <main className="relative z-10 flex-1 flex flex-col overflow-y-auto">
           {page === 'home' && (
             <HomeScreen
               courses={courses}
               totalStudentsCount={db.students.length}
               studentCounts={studentCounts}
               sessionCounts={sessionCounts}
+              upcomingClass={upcomingClass}
               onAdd={() => {
                 setCourseName('');
                 setCourseDescription('');
                 setCourseWeekday('');
                 setCourseTime('');
+                setCourseTerm('');
+                setCourseMaxAbsences('3');
                 setShowCourseDialog(true);
               }}
               onOpen={(c) => handleOpenCourse(c.id)}
@@ -924,6 +1077,8 @@ export function App() {
                 setCourseDescription(c.description);
                 setCourseWeekday(c.weekday);
                 setCourseTime(c.classTime);
+                setCourseTerm(c.term ?? '');
+                setCourseMaxAbsences(String(c.maxAbsences ?? 3));
                 setCourseActiveEdit(c.isActive);
                 setShowEditCourseDialog(true);
               }}
@@ -942,6 +1097,7 @@ export function App() {
               activeSession={activeSession}
               draftSeq={draftSeq}
               initialRecords={initialAttendanceRecords}
+              studentReports={reports}
               dirty={attendanceDirty}
               onSelectSession={(sessionId) =>
                 guarded(() => {
@@ -950,7 +1106,7 @@ export function App() {
               }
               onNewSessionClick={() => {
                 if (!selectedCourse.isActive) {
-                  setMessage('این کلاس غیرفعال است؛ ابتدا آن را از ویرایش کلاس فعال کنید.');
+                  setMessage('این کلاس آرشیو شده است؛ ابتدا آن را از ویرایش کلاس فعال کنید.');
                   return;
                 }
                 if (students.length === 0) {
@@ -959,6 +1115,7 @@ export function App() {
                 }
                 setSessionDate(persianDate(Date.now()));
                 setSessionNote('');
+                setSessionType('REGULAR');
                 setShowSessionDialog(true);
               }}
               onAddStudentClick={() => setShowStudentDialog(true)}
@@ -976,6 +1133,7 @@ export function App() {
                 if (updated.id === 0) {
                   setDraftMillis(updated.dateMillis);
                   setDraftNote(updated.note);
+                  setDraftSessionType(updated.sessionType ?? 'REGULAR');
                 } else {
                   setDb((prev) => updateSessionInState(prev, updated));
                 }
@@ -1041,6 +1199,7 @@ export function App() {
                     : removeStudentFromCourseState(prev, selectedCourseId, s.id),
                 )
               }
+              onNotify={(msg) => setMessage(msg)}
             />
           )}
 
@@ -1051,6 +1210,7 @@ export function App() {
               selectedCourseId={selectedCourseId}
               sessions={db.sessions}
               attendance={db.attendance}
+              onNotify={(msg) => setMessage(msg)}
             />
           )}
 
@@ -1064,116 +1224,135 @@ export function App() {
               attendance={db.attendance}
               reports={reportsList}
               onNotify={(msg) => setMessage(msg)}
+              onUpdateMaxAbsences={(courseId, maxAbsences) => {
+                setDb((prev) => {
+                  const target = prev.courses.find((c) => c.id === courseId);
+                  if (!target) return prev;
+                  return updateCourseInState(prev, { ...target, maxAbsences });
+                });
+              }}
             />
           )}
         </main>
 
-        {/* Clean White Bottom NavigationBar */}
-        <nav className="sticky bottom-0 z-30 h-[68px] px-2 bg-white border-t border-slate-200/80 flex items-center justify-around shrink-0">
-          <button
-            type="button"
-            onClick={() =>
-              guarded(() => {
-                setNavOrigin('home');
-                setDetailStudentId(null);
-                setPage('home');
-                setSelectedCourseId(0);
-                setActiveSessionId(null);
-              })
-            }
-            className="flex-1 flex flex-col items-center justify-center gap-1 py-1 cursor-pointer"
-          >
-            <div
-              className={`px-4 py-1 rounded-full transition-colors ${
-                page === 'home' || page === 'course'
-                  ? 'bg-[#E0E7FF]/85 text-[#0F172A]'
-                  : 'text-slate-500'
-              }`}
-            >
-              <Home className="w-5 h-5" />
-            </div>
-            <span
-              className={`text-[12px] ${
-                page === 'home' || page === 'course'
-                  ? 'text-[#0F172A] font-bold'
-                  : 'text-slate-500 font-medium'
-              }`}
-            >
-              کلاس‌ها
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              guarded(() => {
-                if (page !== 'reports') {
-                  setReportsCourseId(0);
-                }
-                if (page === 'home') {
+        {/* Floating Rounded Bottom NavigationBar */}
+        <div className="sticky bottom-0 z-30 px-2.5 pb-2 pt-1 bg-transparent shrink-0 pointer-events-none">
+          <nav className="pointer-events-auto h-[68px] px-2 bg-white/95 backdrop-blur rounded-[24px] border border-white shadow-[0_2px_20px_rgba(15,23,42,0.08)] flex items-center justify-around">
+            <button
+              type="button"
+              onClick={() =>
+                guarded(() => {
                   setNavOrigin('home');
-                } else if (page === 'course') {
-                  setNavOrigin('course');
-                }
-                setPage('reports');
-              })
-            }
-            className="flex-1 flex flex-col items-center justify-center gap-1 py-1 cursor-pointer"
-          >
-            <div
-              className={`px-4 py-1 rounded-full transition-colors ${
-                page === 'reports' ? 'bg-[#E0E7FF]/85 text-[#0F172A]' : 'text-slate-500'
-              }`}
+                  setDetailStudentId(null);
+                  setPage('home');
+                  setSelectedCourseId(0);
+                  setActiveSessionId(null);
+                })
+              }
+              className="relative flex-1 flex items-center justify-center h-full cursor-pointer"
             >
-              <BarChart2 className="w-5 h-5" />
-            </div>
-            <span
-              className={`text-[12px] ${
-                page === 'reports' ? 'text-[#0F172A] font-bold' : 'text-slate-500 font-medium'
-              }`}
-            >
-              گزارش‌ها
-            </span>
-          </button>
+              <div
+                className={`flex flex-col items-center justify-center gap-0.5 px-5 py-1.5 rounded-[18px] transition-colors ${
+                  page === 'home' || page === 'course'
+                    ? 'bg-[#DCF5EC] text-[#0F6A52]'
+                    : 'text-[#334155]'
+                }`}
+              >
+                <Home className="w-5 h-5" strokeWidth={page === 'home' || page === 'course' ? 2.4 : 2} />
+                <span
+                  className={`text-[12px] leading-tight ${
+                    page === 'home' || page === 'course' ? 'font-extrabold' : 'font-semibold text-slate-600'
+                  }`}
+                >
+                  کلاس‌ها
+                </span>
+              </div>
+              {(page === 'home' || page === 'course') && (
+                <span className="absolute bottom-0 w-12 h-[3px] rounded-full bg-[#0F766E]" />
+              )}
+            </button>
 
-          <button
-            type="button"
-            onClick={() =>
-              guarded(() => {
-                setDetailStudentId(null);
-                if (page === 'home') {
-                  setNavOrigin('home');
-                  setSelectedCourseId(0);
-                } else if (page === 'course') {
-                  setNavOrigin('course');
-                } else if (page === 'reports' && navOrigin === 'home') {
-                  setSelectedCourseId(0);
-                }
-                setPage('students');
-              })
-            }
-            className="flex-1 flex flex-col items-center justify-center gap-1 py-1 cursor-pointer"
-          >
-            <div
-              className={`px-4 py-1 rounded-full transition-colors ${
-                page === 'students' || page === 'student-detail'
-                  ? 'bg-[#E0E7FF]/85 text-[#0F172A]'
-                  : 'text-slate-500'
-              }`}
+            <button
+              type="button"
+              onClick={() =>
+                guarded(() => {
+                  if (page !== 'reports') {
+                    setReportsCourseId(0);
+                  }
+                  if (page === 'home') {
+                    setNavOrigin('home');
+                  } else if (page === 'course') {
+                    setNavOrigin('course');
+                  }
+                  setPage('reports');
+                })
+              }
+              className="relative flex-1 flex items-center justify-center h-full cursor-pointer"
             >
-              <Users className="w-5 h-5" />
-            </div>
-            <span
-              className={`text-[12px] ${
-                page === 'students' || page === 'student-detail'
-                  ? 'text-[#0F172A] font-bold'
-                  : 'text-slate-500 font-medium'
-              }`}
+              <div
+                className={`flex flex-col items-center justify-center gap-0.5 px-5 py-1.5 rounded-[18px] transition-colors ${
+                  page === 'reports' ? 'bg-[#DCF5EC] text-[#0F6A52]' : 'text-[#334155]'
+                }`}
+              >
+                <BarChart2 className="w-5 h-5" strokeWidth={page === 'reports' ? 2.4 : 2} />
+                <span
+                  className={`text-[12px] leading-tight ${
+                    page === 'reports' ? 'font-extrabold' : 'font-semibold text-slate-600'
+                  }`}
+                >
+                  گزارش‌ها
+                </span>
+              </div>
+              {page === 'reports' && (
+                <span className="absolute bottom-0 w-12 h-[3px] rounded-full bg-[#0F766E]" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                guarded(() => {
+                  setDetailStudentId(null);
+                  if (page === 'home') {
+                    setNavOrigin('home');
+                    setSelectedCourseId(0);
+                  } else if (page === 'course') {
+                    setNavOrigin('course');
+                  } else if (page === 'reports' && navOrigin === 'home') {
+                    setSelectedCourseId(0);
+                  }
+                  setPage('students');
+                })
+              }
+              className="relative flex-1 flex items-center justify-center h-full cursor-pointer"
             >
-              دانشجویان
-            </span>
-          </button>
-        </nav>
+              <div
+                className={`flex flex-col items-center justify-center gap-0.5 px-5 py-1.5 rounded-[18px] transition-colors ${
+                  page === 'students' || page === 'student-detail'
+                    ? 'bg-[#DCF5EC] text-[#0F6A52]'
+                    : 'text-[#334155]'
+                }`}
+              >
+                <Users
+                  className="w-5 h-5"
+                  strokeWidth={page === 'students' || page === 'student-detail' ? 2.4 : 2}
+                />
+                <span
+                  className={`text-[12px] leading-tight ${
+                    page === 'students' || page === 'student-detail'
+                      ? 'font-extrabold'
+                      : 'font-semibold text-slate-600'
+                  }`}
+                >
+                  دانشجویان
+                </span>
+              </div>
+              {(page === 'students' || page === 'student-detail') && (
+                <span className="absolute bottom-0 w-12 h-[3px] rounded-full bg-[#0F766E]" />
+              )}
+            </button>
+          </nav>
+        </div>
 
         {/* Dialog: New Course */}
         <ModalDialog
@@ -1205,14 +1384,25 @@ export function App() {
                   const description = courseDescription.trim();
                   const weekday = courseWeekday.trim();
                   const classTime = courseTime.trim();
+                  const term = normalizePersianText(courseTerm);
+                  const maxAbs = Number.parseInt(normalizeDigits(courseMaxAbsences) || '3', 10);
                   setDb((prev) =>
-                    addCourseToState(prev, { title, description, weekday, classTime }).state,
+                    addCourseToState(prev, {
+                      title,
+                      description,
+                      weekday,
+                      classTime,
+                      term: term || undefined,
+                      maxAbsences: Number.isNaN(maxAbs) ? 3 : Math.max(0, maxAbs),
+                    }).state,
                   );
                   setMessage(`کلاس «${title}» با موفقیت ثبت شد.`);
                   setCourseName('');
                   setCourseDescription('');
                   setCourseWeekday('');
                   setCourseTime('');
+                  setCourseTerm('');
+                  setCourseMaxAbsences('3');
                   setShowWeekdayPicker(false);
                   setShowTimePicker(false);
                   setShowCourseDialog(false);
@@ -1234,6 +1424,13 @@ export function App() {
             />
             <input
               type="text"
+              value={courseTerm}
+              onChange={(e) => setCourseTerm(e.target.value)}
+              placeholder="ترم تحصیلی (اختیاری — مثلاً پاییز ۱۴۰۵)"
+              className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
+            />
+            <input
+              type="text"
               value={courseDescription}
               onChange={(e) => setCourseDescription(e.target.value)}
               placeholder="توضیحات (اختیاری)"
@@ -1251,6 +1448,17 @@ export function App() {
               placeholder="ساعت برگزاری (انتخاب ساعت و دقیقه)"
               onClick={() => setShowTimePicker(true)}
             />
+            <label className="flex items-center justify-between gap-2 px-1 pt-0.5">
+              <span className="text-[13px] text-slate-600">سقف غیبت مجاز (بیش از آن = منع از امتحان):</span>
+              <input
+                type="number"
+                min={0}
+                max={30}
+                value={courseMaxAbsences}
+                onChange={(e) => setCourseMaxAbsences(e.target.value)}
+                className="w-20 px-2.5 py-1.5 rounded-xl border border-gray-300 text-center text-[14px] font-bold focus:outline-none focus:border-[#0F766E]"
+              />
+            </label>
           </div>
         </ModalDialog>
 
@@ -1295,6 +1503,7 @@ export function App() {
                 type="button"
                 onClick={() => {
                   if (!activeCourseForEdit || !courseName.trim()) return;
+                  const maxAbs = Number.parseInt(normalizeDigits(courseMaxAbsences) || '3', 10);
                   setDb((prev) =>
                     updateCourseInState(prev, {
                       ...activeCourseForEdit,
@@ -1302,6 +1511,8 @@ export function App() {
                       description: courseDescription.trim(),
                       weekday: courseWeekday.trim(),
                       classTime: courseTime.trim(),
+                      term: normalizePersianText(courseTerm) || undefined,
+                      maxAbsences: Number.isNaN(maxAbs) ? 3 : Math.max(0, maxAbs),
                       isActive: courseActiveEdit,
                     }),
                   );
@@ -1327,6 +1538,13 @@ export function App() {
             />
             <input
               type="text"
+              value={courseTerm}
+              onChange={(e) => setCourseTerm(e.target.value)}
+              placeholder="ترم تحصیلی (مثلاً پاییز ۱۴۰۵)"
+              className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
+            />
+            <input
+              type="text"
               value={courseDescription}
               onChange={(e) => setCourseDescription(e.target.value)}
               placeholder="توضیحات"
@@ -1344,18 +1562,29 @@ export function App() {
               placeholder="ساعت برگزاری (انتخاب ساعت و دقیقه)"
               onClick={() => setShowTimePicker(true)}
             />
+            <label className="flex items-center justify-between gap-2 px-1 pt-0.5">
+              <span className="text-[13px] text-slate-600">سقف غیبت مجاز (بیش از آن = منع از امتحان):</span>
+              <input
+                type="number"
+                min={0}
+                max={30}
+                value={courseMaxAbsences}
+                onChange={(e) => setCourseMaxAbsences(e.target.value)}
+                className="w-20 px-2.5 py-1.5 rounded-xl border border-gray-300 text-center text-[14px] font-bold focus:outline-none focus:border-[#0F766E]"
+              />
+            </label>
             <div className="flex items-center justify-between pt-1">
-              <span className="text-[14px] text-gray-700">وضعیت کلاس</span>
+              <span className="text-[14px] text-gray-700">وضعیت کلاس (آرشیو)</span>
               <button
                 type="button"
                 onClick={() => setCourseActiveEdit((a) => !a)}
                 className={`px-3 py-1 rounded-full text-[13px] font-semibold cursor-pointer ${
                   courseActiveEdit
-                    ? 'bg-[#DFF3EA] text-[#1E7E52]'
-                    : 'bg-gray-200 text-gray-600'
+                    ? 'bg-[#DCF5EC] text-[#0F6A52]'
+                    : 'bg-slate-200 text-slate-700'
                 }`}
               >
-                {courseActiveEdit ? 'فعال' : 'غیرفعال'}
+                {courseActiveEdit ? 'فعال' : 'آرشیو‌شده'}
               </button>
             </div>
           </div>
@@ -1416,6 +1645,7 @@ export function App() {
                   } else {
                     setDraftMillis(millis);
                     setDraftNote(sessionNote.trim());
+                    setDraftSessionType(sessionType);
                     setDraftSeq((s) => s + 1);
                     setActiveSessionId(0);
                     setAttendanceDirty(false);
@@ -1436,6 +1666,35 @@ export function App() {
               value={sessionDate}
               onClick={() => setShowDatePicker(true)}
             />
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[12px] text-slate-600">نوع جلسه</span>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    ['REGULAR', 'عادی'],
+                    ['MAKEUP', 'جبرانی'],
+                    ['CANCELLED', 'تعطیل/کنسل'],
+                  ] as const
+                ).map(([type, label]) => (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => setSessionType(type)}
+                    className={`py-2 px-2 rounded-xl text-[12px] font-bold transition cursor-pointer ${
+                      sessionType === type
+                        ? type === 'CANCELLED'
+                          ? 'bg-slate-700 text-white'
+                          : type === 'MAKEUP'
+                            ? 'bg-[#3730A3] text-white'
+                            : 'bg-[#0F766E] text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <textarea
               rows={3}
               value={sessionNote}
@@ -1509,12 +1768,14 @@ export function App() {
                         lastName: last || undefined,
                         fullName: name,
                         phone,
+                        note: studentNote.trim() || undefined,
                       }).state,
                     );
                     setStudentNumber('');
                     setStudentFirstName('');
                     setStudentLastName('');
                     setStudentPhone('');
+                    setStudentNote('');
                     setShowStudentDialog(false);
                     if (page === 'course' && activeSessionId !== null && selectedCourse?.id === targetId) {
                       setAttendanceDirty(true);
@@ -1572,6 +1833,13 @@ export function App() {
               placeholder="شماره تماس (اختیاری)"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
+            <textarea
+              rows={2}
+              value={studentNote}
+              onChange={(e) => setStudentNote(e.target.value)}
+              placeholder="یادداشت دائمی دانشجو (اختیاری — مثلاً گروه پروژه یا وضعیت خاص)"
+              className="w-full px-3 py-2 rounded-xl border border-gray-300 text-[13.5px] focus:outline-none focus:border-[#0F766E] resize-none"
+            />
           </div>
         </ModalDialog>
 
@@ -1619,6 +1887,7 @@ export function App() {
                       lastName: last || undefined,
                       fullName: name,
                       phone,
+                      note: editStudentNote.trim() || undefined,
                     }),
                   );
                   setEditStudentTarget(null);
@@ -1675,6 +1944,13 @@ export function App() {
               onChange={(e) => setEditStudentPhone(e.target.value)}
               placeholder="شماره تماس (اختیاری)"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
+            />
+            <textarea
+              rows={2}
+              value={editStudentNote}
+              onChange={(e) => setEditStudentNote(e.target.value)}
+              placeholder="یادداشت دائمی دانشجو (اختیاری)"
+              className="w-full px-3 py-2 rounded-xl border border-gray-300 text-[13.5px] focus:outline-none focus:border-[#0F766E] resize-none"
             />
           </div>
         </ModalDialog>
@@ -1851,7 +2127,10 @@ export function App() {
               onClick={async () => {
                 setBackupBusy(true);
                 try {
-                  const res = await saveBackupWithLocationPicker(db);
+                  const res = await saveBackupWithLocationPicker(db, {
+                    reminderEnabled: settings.reminderEnabled,
+                    reminderMinutesBefore: settings.reminderMinutesBefore,
+                  });
                   setShowBackupDialog(false);
                   if (res.status === 'saved') {
                     setMessage(
@@ -1878,7 +2157,10 @@ export function App() {
                 onClick={async () => {
                   setBackupBusy(true);
                   try {
-                    const savedPath = await saveBackupToDocumentsFolder(db);
+                    const savedPath = await saveBackupToDocumentsFolder(db, {
+                      reminderEnabled: settings.reminderEnabled,
+                      reminderMinutesBefore: settings.reminderMinutesBefore,
+                    });
                     setShowBackupDialog(false);
                     setMessage(`فایل پشتیبان با موفقیت در مسیر «${savedPath}» ذخیره شد.`);
                   } catch (err) {
@@ -2103,6 +2385,205 @@ export function App() {
           </p>
         </ModalDialog>
 
+        {/* Dialog: Settings, Reminders & Security */}
+        <ModalDialog
+          open={showSettingsDialog}
+          onClose={() => setShowSettingsDialog(false)}
+          title="تنظیمات، یادآور و امنیت"
+          actions={
+            <button
+              type="button"
+              onClick={() => setShowSettingsDialog(false)}
+              className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#0F766E] hover:bg-[#F0FDFA] cursor-pointer"
+            >
+              بستن
+            </button>
+          }
+        >
+          <div className="flex flex-col gap-3.5">
+            {/* Reminder section */}
+            <div className="rounded-2xl bg-[#F4F9F7] border border-[#D4EFE4] p-3.5 flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[14px] font-bold text-[#0F172A]">
+                  <Bell className="w-4 h-4 text-[#0F766E]" />
+                  <span>یادآور شروع کلاس</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const next = !settings.reminderEnabled;
+                    if (next) {
+                      await requestReminderNotificationPermission();
+                    }
+                    setSettings((prev) => ({ ...prev, reminderEnabled: next }));
+                  }}
+                  className={`px-3 py-1 rounded-full text-[12px] font-bold cursor-pointer transition ${
+                    settings.reminderEnabled
+                      ? 'bg-[#0F766E] text-white'
+                      : 'bg-slate-200 text-slate-600'
+                  }`}
+                >
+                  {settings.reminderEnabled ? 'فعال' : 'غیرفعال'}
+                </button>
+              </div>
+              {settings.reminderEnabled && (
+                <div className="flex items-center justify-between gap-2 text-[12.5px] text-slate-600">
+                  <span>زمان یادآوری قبل از شروع:</span>
+                  <select
+                    value={settings.reminderMinutesBefore}
+                    onChange={(e) =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        reminderMinutesBefore: Number(e.target.value),
+                      }))
+                    }
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-bold text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                  >
+                    <option value={10}>۱۰ دقیقه قبل</option>
+                    <option value={15}>۱۵ دقیقه قبل</option>
+                    <option value={30}>۳۰ دقیقه قبل</option>
+                    <option value={60}>۶۰ دقیقه قبل</option>
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {/* Security PIN & Biometric section */}
+            <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-3.5 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[14px] font-bold text-[#0F172A]">
+                  <Shield className="w-4 h-4 text-[#0F766E]" />
+                  <span>قفل امنیتی برنامه (رمز ۴ رقمی)</span>
+                </div>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                    settings.pinEnabled
+                      ? 'bg-[#DCF5EC] text-[#0F6A52]'
+                      : 'bg-slate-200 text-slate-600'
+                  }`}
+                >
+                  {settings.pinEnabled ? 'فعال' : 'غیرفعال'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={pinInput}
+                  onChange={(e) =>
+                    setPinInput(normalizeDigits(e.target.value).replace(/\D/g, '').slice(0, 4))
+                  }
+                  placeholder={settings.pinEnabled ? 'رمز جدید (۴ رقم)' : 'رمز ۴ رقمی'}
+                  className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-center text-[14px] font-bold tracking-widest focus:outline-none focus:border-[#0F766E]"
+                />
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={pinConfirm}
+                  onChange={(e) =>
+                    setPinConfirm(normalizeDigits(e.target.value).replace(/\D/g, '').slice(0, 4))
+                  }
+                  placeholder="تکرار رمز"
+                  className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-center text-[14px] font-bold tracking-widest focus:outline-none focus:border-[#0F766E]"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (pinInput.length !== 4) {
+                      setMessage('رمز عبور باید دقیقاً ۴ رقم باشد.');
+                      return;
+                    }
+                    if (pinInput !== pinConfirm) {
+                      setMessage('رمز عبور و تکرار آن یکسان نیستند.');
+                      return;
+                    }
+                    const salt = generateSalt();
+                    const hash = await hashPin(pinInput, salt);
+                    setSettings((prev) => ({
+                      ...prev,
+                      pinEnabled: true,
+                      pinSalt: salt,
+                      pinHash: hash,
+                    }));
+                    setPinInput('');
+                    setPinConfirm('');
+                    setMessage('قفل ۴ رقمی برنامه با موفقیت فعال شد.');
+                  }}
+                  className="flex-1 py-2 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-[13px] font-bold cursor-pointer transition"
+                >
+                  {settings.pinEnabled ? 'تغییر رمز' : 'فعال‌سازی قفل'}
+                </button>
+                {settings.pinEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSettings((prev) => ({
+                        ...prev,
+                        pinEnabled: false,
+                        pinHash: undefined,
+                        pinSalt: undefined,
+                        biometricEnabled: false,
+                        biometricCredentialId: undefined,
+                      }));
+                      setLocked(false);
+                      setMessage('قفل امنیتی برنامه غیرفعال شد.');
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-[#FFE4E6] hover:bg-[#fecdd3] text-[#BE123C] text-[13px] font-bold cursor-pointer transition"
+                  >
+                    حذف قفل
+                  </button>
+                )}
+              </div>
+
+              {settings.pinEnabled && biometricAvailable && (
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200">
+                  <span className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-700">
+                    <Fingerprint className="w-4 h-4 text-[#0F766E]" />
+                    <span>باز کردن با اثر انگشت / چهره</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (settings.biometricEnabled) {
+                        setSettings((prev) => ({
+                          ...prev,
+                          biometricEnabled: false,
+                          biometricCredentialId: undefined,
+                        }));
+                        return;
+                      }
+                      const credId = await registerBiometricCredential();
+                      if (credId) {
+                        setSettings((prev) => ({
+                          ...prev,
+                          biometricEnabled: true,
+                          biometricCredentialId: credId,
+                        }));
+                        setMessage('ورود با اثر انگشت/چهره فعال شد.');
+                      } else {
+                        setMessage('فعال‌سازی اثر انگشت در این دستگاه انجام نشد.');
+                      }
+                    }}
+                    className={`px-3 py-1 rounded-full text-[12px] font-bold cursor-pointer transition ${
+                      settings.biometricEnabled
+                        ? 'bg-[#0F766E] text-white'
+                        : 'bg-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {settings.biometricEnabled ? 'فعال' : 'فعال‌سازی'}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </ModalDialog>
+
         {/* Dialog: Info Message */}
         <ModalDialog
           open={message.trim().length > 0}
@@ -2119,6 +2600,16 @@ export function App() {
         >
           <p className="text-gray-700 leading-relaxed">{message}</p>
         </ModalDialog>
+
+        {locked && settings.pinEnabled && (
+          <LockScreen
+            pinHash={settings.pinHash}
+            pinSalt={settings.pinSalt}
+            biometricEnabled={settings.biometricEnabled}
+            biometricCredentialId={settings.biometricCredentialId}
+            onUnlock={() => setLocked(false)}
+          />
+        )}
       </div>
     </div>
   );
