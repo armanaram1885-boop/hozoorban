@@ -1,6 +1,11 @@
 import JSZip from 'jszip';
 import { AttendanceRecord, ClassSession, Student, StudentReport } from '../types';
-import { saveBinaryWithLocationChoice } from './fileSave';
+import {
+  ExportActionMode,
+  SaveActionResult,
+  saveBinaryWithLocationChoice,
+  saveBinaryWithMode,
+} from './fileSave';
 import { persianDate, toPersianDigits } from './persian';
 
 export interface TableColumnDef {
@@ -686,7 +691,8 @@ export async function exportCourseSummaryXlsx(
   sessions: ClassSession[],
   courseAttendance: AttendanceRecord[],
   maxAbsences = 3,
-): Promise<'saved' | 'cancelled'> {
+  mode: ExportActionMode = 'picker',
+): Promise<SaveActionResult> {
   const rows = buildCourseSummaryRows(reports, sessions, courseAttendance, maxAbsences);
   const dateStr = toPersianDigits(persianDate(Date.now()));
   const slug = sanitizeFileSlug(courseLabel) || 'کلاس';
@@ -699,13 +705,16 @@ export async function exportCourseSummaryXlsx(
     rows,
   });
 
-  return saveBinaryWithLocationChoice({
+  return saveBinaryWithMode({
+    mode,
     filename: `گزارش-کلی-${slug}-${persianDate(Date.now()).replace(/\//g, '-')}.xlsx`,
     bytes,
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     extension: 'xlsx',
     description: 'فایل اکسل (XLSX)',
     dialogTitle: 'ذخیره یا اشتراک‌گذاری فایل اکسل گزارش',
+    pickerId: 'hozorban-report-export',
+    startIn: 'documents',
   });
 }
 
@@ -715,7 +724,8 @@ export async function exportCourseSummaryPdf(
   sessions: ClassSession[],
   courseAttendance: AttendanceRecord[],
   maxAbsences = 3,
-): Promise<'saved' | 'cancelled'> {
+  mode: ExportActionMode = 'picker',
+): Promise<SaveActionResult> {
   const rows = buildCourseSummaryRows(reports, sessions, courseAttendance, maxAbsences);
   const dateStr = toPersianDigits(persianDate(Date.now()));
   const slug = sanitizeFileSlug(courseLabel) || 'کلاس';
@@ -728,13 +738,16 @@ export async function exportCourseSummaryPdf(
     rows,
   });
 
-  return saveBinaryWithLocationChoice({
+  return saveBinaryWithMode({
+    mode,
     filename: `گزارش-کلی-${slug}-${persianDate(Date.now()).replace(/\//g, '-')}.pdf`,
     bytes,
     mimeType: 'application/pdf',
     extension: 'pdf',
     description: 'فایل PDF',
     dialogTitle: 'ذخیره یا اشتراک‌گذاری فایل PDF گزارش',
+    pickerId: 'hozorban-report-export',
+    startIn: 'documents',
   });
 }
 
@@ -764,7 +777,8 @@ export async function exportSessionReportXlsx(
     note: string;
     score?: number;
   }>,
-): Promise<'saved' | 'cancelled'> {
+  mode: ExportActionMode = 'picker',
+): Promise<SaveActionResult> {
   const rows = rowsData.map((r, idx) => [
     toPersianDigits(idx + 1),
     toPersianDigits(r.student.studentNumber),
@@ -784,13 +798,16 @@ export async function exportSessionReportXlsx(
     rows,
   });
 
-  return saveBinaryWithLocationChoice({
+  return saveBinaryWithMode({
+    mode,
     filename: `گزارش-جلسه-${session.sessionNumber}-${slug}-${dateStr}.xlsx`,
     bytes,
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     extension: 'xlsx',
     description: 'فایل اکسل (XLSX)',
     dialogTitle: 'ذخیره یا اشتراک‌گذاری گزارش جلسه',
+    pickerId: 'hozorban-report-export',
+    startIn: 'documents',
   });
 }
 
@@ -804,7 +821,8 @@ export async function exportSessionReportPdf(
     note: string;
     score?: number;
   }>,
-): Promise<'saved' | 'cancelled'> {
+  mode: ExportActionMode = 'picker',
+): Promise<SaveActionResult> {
   const rows = rowsData.map((r, idx) => [
     toPersianDigits(idx + 1),
     toPersianDigits(r.student.studentNumber),
@@ -824,13 +842,16 @@ export async function exportSessionReportPdf(
     rows,
   });
 
-  return saveBinaryWithLocationChoice({
+  return saveBinaryWithMode({
+    mode,
     filename: `گزارش-جلسه-${session.sessionNumber}-${slug}-${dateStr}.pdf`,
     bytes,
     mimeType: 'application/pdf',
     extension: 'pdf',
     description: 'فایل PDF',
     dialogTitle: 'ذخیره یا اشتراک‌گذاری PDF جلسه',
+    pickerId: 'hozorban-report-export',
+    startIn: 'documents',
   });
 }
 
@@ -871,7 +892,8 @@ export async function exportTimelineReportXlsx(
   courseLabel: string,
   monthlyCounts: Array<{ monthKey: string; count: number }>,
   sessionAbsences: Array<{ session: ClassSession; absentStudents: Student[] }>,
-): Promise<'saved' | 'cancelled'> {
+  mode: ExportActionMode = 'picker',
+): Promise<SaveActionResult> {
   const rows = buildTimelineRows(monthlyCounts, sessionAbsences);
   const slug = sanitizeFileSlug(courseLabel) || 'کلاس';
   const bytes = await buildXlsxBytes({
@@ -882,13 +904,16 @@ export async function exportTimelineReportXlsx(
     rows,
   });
 
-  return saveBinaryWithLocationChoice({
+  return saveBinaryWithMode({
+    mode,
     filename: `گزارش-زمانی-${slug}-${persianDate(Date.now()).replace(/\//g, '-')}.xlsx`,
     bytes,
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     extension: 'xlsx',
     description: 'فایل اکسل (XLSX)',
     dialogTitle: 'ذخیره یا اشتراک‌گذاری گزارش زمانی',
+    pickerId: 'hozorban-report-export',
+    startIn: 'documents',
   });
 }
 
@@ -896,7 +921,8 @@ export async function exportTimelineReportPdf(
   courseLabel: string,
   monthlyCounts: Array<{ monthKey: string; count: number }>,
   sessionAbsences: Array<{ session: ClassSession; absentStudents: Student[] }>,
-): Promise<'saved' | 'cancelled'> {
+  mode: ExportActionMode = 'picker',
+): Promise<SaveActionResult> {
   const rows = buildTimelineRows(monthlyCounts, sessionAbsences);
   const slug = sanitizeFileSlug(courseLabel) || 'کلاس';
   const bytes = await buildRtlTablePdfBytes({
@@ -907,13 +933,16 @@ export async function exportTimelineReportPdf(
     rows,
   });
 
-  return saveBinaryWithLocationChoice({
+  return saveBinaryWithMode({
+    mode,
     filename: `گزارش-زمانی-${slug}-${persianDate(Date.now()).replace(/\//g, '-')}.pdf`,
     bytes,
     mimeType: 'application/pdf',
     extension: 'pdf',
     description: 'فایل PDF',
     dialogTitle: 'ذخیره یا اشتراک‌گذاری PDF گزارش زمانی',
+    pickerId: 'hozorban-report-export',
+    startIn: 'documents',
   });
 }
 

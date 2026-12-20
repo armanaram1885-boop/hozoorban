@@ -84,6 +84,7 @@ import {
 } from './utils/security';
 import { APP_THEMES, applyTheme, isValidThemeId } from './utils/themes';
 import {
+  formatCourseSchedule,
   formatCourseWithSchedule,
   jalaliToMillis,
   normalizeDigits,
@@ -891,9 +892,22 @@ export function App() {
                     <Pencil className="w-[18px] h-[18px]" strokeWidth={1.9} />
                   </button>
                 )}
-                <h1 className="text-[18px] font-extrabold text-[#0F172A] truncate">
-                  {selectedCourse?.title ?? 'حضوربان'}
-                </h1>
+                <div className="flex flex-col min-w-0 leading-tight">
+                  <h1 className="text-[17px] font-extrabold text-[#0F172A] truncate">
+                    {selectedCourse?.title ?? 'حضوربان'}
+                  </h1>
+                  {selectedCourse && (
+                    <p className="text-[11.5px] font-medium text-slate-500 truncate mt-0.5 tabular-nums">
+                      {[
+                        formatCourseSchedule(selectedCourse),
+                        selectedCourse.term?.trim() ? `ترم ${selectedCourse.term.trim()}` : '',
+                        selectedCourse.description?.trim() ?? '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || 'ثبت حضور و غیاب'}
+                    </p>
+                  )}
+                </div>
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
@@ -1008,15 +1022,32 @@ export function App() {
                 )}
               </div>
 
-              <h1 className="text-[18px] font-extrabold text-[#0F172A] truncate px-2 text-center">
-                {page === 'reports'
-                  ? 'گزارشات'
-                  : page === 'students'
-                    ? 'لیست دانشجویان'
-                    : page === 'student-detail'
-                      ? 'مشخصات دانشجو'
-                      : selectedCourse?.title ?? 'حضوربان'}
-              </h1>
+              {page === 'course' && selectedCourse ? (
+                <div className="flex flex-col items-center min-w-0 px-2 leading-tight">
+                  <h1 className="text-[17.5px] font-extrabold text-[#0F172A] truncate max-w-full">
+                    {selectedCourse.title}
+                  </h1>
+                  <p className="text-[11.5px] font-medium text-slate-500 truncate max-w-full mt-0.5 tabular-nums">
+                    {[
+                      formatCourseSchedule(selectedCourse),
+                      selectedCourse.term?.trim() ? `ترم ${selectedCourse.term.trim()}` : '',
+                      selectedCourse.description?.trim() ?? '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || (selectedCourse.isActive ? 'مدیریت جلسات کلاس' : 'کلاس آرشیوشده')}
+                  </p>
+                </div>
+              ) : (
+                <h1 className="text-[18px] font-extrabold text-[#0F172A] truncate px-2 text-center">
+                  {page === 'reports'
+                    ? 'گزارشات'
+                    : page === 'students'
+                      ? 'لیست دانشجویان'
+                      : page === 'student-detail'
+                        ? 'مشخصات دانشجو'
+                        : 'حضوربان'}
+                </h1>
+              )}
 
               <div className="flex items-center justify-end min-w-[40px]">
                 <button
@@ -2501,7 +2532,7 @@ export function App() {
                 یکی از تم‌های زیر را برای تغییر رنگ‌بندی و حالت صفحه انتخاب کنید:
               </p>
               <div className="grid grid-cols-3 gap-2.5">
-                {APP_THEMES.map((t) => {
+                {APP_THEMES.filter((t) => !t.isDark).map((t) => {
                   const active = (settings.theme ?? 'emerald') === t.id;
                   return (
                     <button
@@ -2539,6 +2570,38 @@ export function App() {
                   );
                 })}
               </div>
+
+              {APP_THEMES.filter((t) => t.isDark).map((t) => {
+                const active = (settings.theme ?? 'emerald') === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSettings((prev) => ({ ...prev, theme: t.id }))}
+                    className={`w-full rounded-xl p-2.5 border flex items-center justify-between gap-3 transition cursor-pointer ${
+                      active
+                        ? 'bg-white border-[#0F766E] ring-1 ring-[#0F766E]/30 shadow-xs'
+                        : 'bg-white border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-11 h-7 rounded-lg overflow-hidden border border-white/10 flex shrink-0">
+                        <span className="w-1/2 h-full" style={{ backgroundColor: t.surface }} />
+                        <span className="w-1/2 h-full" style={{ backgroundColor: t.primary }} />
+                      </div>
+                      <div className="flex flex-col items-start leading-tight">
+                        <span className="text-[12.5px] font-bold text-[#0F172A]">{t.name}</span>
+                        <span className="text-[10.5px] text-slate-500">{t.subtitle} · مناسب شب</span>
+                      </div>
+                    </div>
+                    {active && (
+                      <span className="w-6 h-6 rounded-full bg-[#0F766E] text-white flex items-center justify-center shrink-0">
+                        <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           )}
 

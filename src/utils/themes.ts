@@ -64,6 +64,16 @@ export const APP_THEMES: ThemeMeta[] = [
     heroFilter: 'hue-rotate(-134deg) saturate(1.18) brightness(0.95)',
   },
   {
+    id: 'gray',
+    name: 'ساده',
+    subtitle: 'طوسی ملایم',
+    primary: '#475569',
+    soft: '#E2E8F0',
+    surface: '#F3F4F6',
+    metaColor: '#475569',
+    heroFilter: 'grayscale(1) contrast(0.95) brightness(1.04)',
+  },
+  {
     id: 'dark',
     name: 'شبانه',
     subtitle: 'حالت تاریک',

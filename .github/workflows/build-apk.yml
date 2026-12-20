@@ -104,6 +104,36 @@ jobs:
           sed -i -E "s/versionName \"[^\"]+\"/versionName \"${APP_VERSION}\"/" android/app/build.gradle
           echo "APK_NAME=hozorban-v${APP_VERSION}.apk" >> "$GITHUB_ENV"
 
+      - name: Install native SaveDocument plugin (SAF file picker)
+        run: |
+          JAVA_DIR="android/app/src/main/java/ir/hozorban/app"
+          mkdir -p "$JAVA_DIR"
+          cp capacitor-plugins/SaveDocumentPlugin.java "$JAVA_DIR/SaveDocumentPlugin.java"
+          python3 - "$JAVA_DIR/MainActivity.java" <<'PY'
+          import sys
+          path = sys.argv[1]
+          with open(path, "r", encoding="utf-8") as f:
+              src = f.read()
+          if "SaveDocumentPlugin" not in src:
+              if "import android.os.Bundle;" not in src:
+                  src = src.replace(
+                      "import com.getcapacitor.BridgeActivity;",
+                      "import android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;",
+                  )
+              if "onCreate(" not in src:
+                  src = src.replace(
+                      "public class MainActivity extends BridgeActivity {}",
+                      "public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(SaveDocumentPlugin.class);\n        super.onCreate(savedInstanceState);\n    }\n}",
+                  )
+              else:
+                  src = src.replace(
+                      "super.onCreate(savedInstanceState);",
+                      "registerPlugin(SaveDocumentPlugin.class);\n        super.onCreate(savedInstanceState);",
+                  )
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(src)
+          PY
+
       - name: Sync Capacitor Android project
         run: npx cap sync android
 

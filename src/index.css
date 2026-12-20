@@ -173,6 +173,30 @@ html[data-theme="amber"] {
   --hb-lock-to: #3b1903;
 }
 
+html[data-theme="gray"] {
+  --hb-outer-bg: #e2e4e8;
+  --hb-page-bg: #f3f4f6;
+  --hb-primary: #475569;
+  --hb-primary-dark: #334155;
+  --hb-primary-text: #1e293b;
+  --hb-soft: #e2e8f0;
+  --hb-soft-2: #d6dce5;
+  --hb-soft-3: #edf0f4;
+  --hb-soft-4: #f8fafc;
+  --hb-soft-border: #cbd5e1;
+  --hb-soft-ring: #94a3b8;
+  --hb-wave-1: #e5e7eb;
+  --hb-wave-2: #d9dde3;
+  --hb-wave-3: #e2e5ea;
+  --hb-hero-bg: #334155;
+  --hb-hero-pill: rgba(30, 41, 59, 0.56);
+  --hb-hero-grad: rgba(15, 23, 42, 0.65);
+  --hb-hero-mid: rgba(51, 65, 85, 0.24);
+  --hb-lock-from: #1e293b;
+  --hb-lock-via: #334155;
+  --hb-lock-to: #0f172a;
+}
+
 html[data-theme="dark"] {
   --hb-outer-bg: #070d18;
   --hb-page-bg: #0f172a;

@@ -1,6 +1,23 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+
+export type ExportActionMode = 'picker' | 'documents' | 'share';
+
+interface SaveDocumentPluginInterface {
+  saveDocument(options: {
+    filename: string;
+    mimeType: string;
+    data: string;
+  }): Promise<{ cancelled: boolean; uri?: string; filename?: string }>;
+}
+
+const SaveDocument = registerPlugin<SaveDocumentPluginInterface>('SaveDocument');
+
+export interface SaveActionResult {
+  status: 'saved' | 'cancelled';
+  locationLabel?: string;
+}
 
 export type PickerStartIn =
   | 'desktop'
@@ -130,20 +147,13 @@ type ShowOpenFilePickerFn = (options?: {
   }>;
 }) => Promise<OpenFilePickerHandle[]>;
 
-export async function saveBinaryWithLocationChoice(options: {
+export async function shareBinaryFile(options: {
   filename: string;
   bytes: Uint8Array;
   mimeType: string;
-  extension: string;
-  description: string;
   dialogTitle: string;
-  pickerId?: string;
-  startIn?: PickerStartIn;
-  trackAsBackup?: boolean;
 }): Promise<'saved' | 'cancelled'> {
   const safeName = sanitizeFilename(options.filename);
-  const baseMime = options.mimeType.split(';')[0];
-
   if (Capacitor.isNativePlatform()) {
     const writeRes = await Filesystem.writeFile({
       path: safeName,
@@ -164,6 +174,122 @@ export async function saveBinaryWithLocationChoice(options: {
       }
       throw err;
     }
+  }
+
+  // Web Share API with files if available, otherwise fallback to download
+  const file =
+    typeof File === 'function'
+      ? new File([options.bytes.slice().buffer], safeName, { type: options.mimeType })
+      : null;
+  if (
+    file &&
+    typeof navigator !== 'undefined' &&
+    typeof navigator.canShare === 'function' &&
+    navigator.canShare({ files: [file] }) &&
+    typeof navigator.share === 'function'
+  ) {
+    try {
+      await navigator.share({ title: safeName, files: [file] });
+      return 'saved';
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return 'cancelled';
+      }
+    }
+  }
+
+  const blob = new Blob([options.bytes.slice().buffer], { type: options.mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = safeName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  return 'saved';
+}
+
+export async function saveBinaryWithMode(options: {
+  mode: ExportActionMode;
+  filename: string;
+  bytes: Uint8Array;
+  mimeType: string;
+  extension: string;
+  description: string;
+  dialogTitle: string;
+  pickerId?: string;
+  startIn?: PickerStartIn;
+  trackAsBackup?: boolean;
+}): Promise<SaveActionResult> {
+  if (options.mode === 'share') {
+    const status = await shareBinaryFile({
+      filename: options.filename,
+      bytes: options.bytes,
+      mimeType: options.mimeType,
+      dialogTitle: options.dialogTitle,
+    });
+    return { status, locationLabel: 'اشتراک‌گذاری' };
+  }
+
+  if (options.mode === 'documents' && Capacitor.isNativePlatform()) {
+    const savedPath = await saveBinaryToAndroidDocuments(options.filename, options.bytes, {
+      trackAsBackup: options.trackAsBackup,
+    });
+    return { status: 'saved', locationLabel: savedPath };
+  }
+
+  const status = await saveBinaryWithLocationChoice(options);
+  return {
+    status,
+    locationLabel: status === 'saved' ? 'محل انتخابی حافظه دستگاه' : undefined,
+  };
+}
+
+export async function saveBinaryWithLocationChoice(options: {
+  filename: string;
+  bytes: Uint8Array;
+  mimeType: string;
+  extension: string;
+  description: string;
+  dialogTitle: string;
+  pickerId?: string;
+  startIn?: PickerStartIn;
+  trackAsBackup?: boolean;
+}): Promise<'saved' | 'cancelled'> {
+  const safeName = sanitizeFilename(options.filename);
+  const baseMime = options.mimeType.split(';')[0];
+
+  if (Capacitor.isNativePlatform()) {
+    if (Capacitor.isPluginAvailable('SaveDocument')) {
+      try {
+        const res = await SaveDocument.saveDocument({
+          filename: safeName,
+          mimeType: baseMime || '*/*',
+          data: uint8ArrayToBase64(options.bytes),
+        });
+        if (res.cancelled) {
+          return 'cancelled';
+        }
+        if (options.trackAsBackup) {
+          recordLastBackupMeta({
+            locationType: 'PICKER',
+            folderLabel: 'مسیر انتخابی حافظه گوشی',
+            path: res.uri ?? safeName,
+            filename: res.filename ?? safeName,
+            savedAt: Date.now(),
+          });
+        }
+        return 'saved';
+      } catch {
+        // Fallback to Android Documents/Hozorban folder below
+      }
+    }
+
+    await saveBinaryToAndroidDocuments(safeName, options.bytes, {
+      trackAsBackup: options.trackAsBackup,
+    });
+    return 'saved';
   }
 
   const picker = (window as unknown as { showSaveFilePicker?: ShowSaveFilePickerFn })

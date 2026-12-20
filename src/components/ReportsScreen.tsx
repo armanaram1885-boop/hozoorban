@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   AlertTriangle,
   Award,
@@ -10,6 +11,8 @@ import {
   Clock,
   FileSpreadsheet,
   FileText,
+  FolderDown,
+  FolderOpen,
   GraduationCap,
   RefreshCw,
   Share2,
@@ -24,6 +27,7 @@ import {
   Student,
   StudentReport,
 } from '../types';
+import { ExportActionMode, SaveActionResult } from '../utils/fileSave';
 import {
   exportCourseSummaryPdf,
   exportCourseSummaryXlsx,
@@ -34,7 +38,7 @@ import {
 } from '../utils/reportExport';
 import { shareStudentStatus } from '../utils/shareStudent';
 import { formatCourseWithSchedule, persianDate, toPersianDigits } from '../utils/persian';
-import { CircularProgress, EmptyState } from './CommonUI';
+import { CircularProgress, EmptyState, ModalDialog } from './CommonUI';
 
 interface ReportsScreenProps {
   courses: Course[];
@@ -95,15 +99,38 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
   const [refreshTick, setRefreshTick] = useState<number>(0);
   const [refreshBanner, setRefreshBanner] = useState<string>('');
   const [exporting, setExporting] = useState<boolean>(false);
+  const [pendingExport, setPendingExport] = useState<{
+    label: string;
+    run: (mode: ExportActionMode) => Promise<SaveActionResult>;
+  } | null>(null);
   const courseSelectRef = useRef<HTMLSelectElement>(null);
 
-  const runExport = async (task: () => Promise<'saved' | 'cancelled'>, label: string) => {
-    if (exporting) return;
+  useEffect(() => {
+    const onCloseModal = (e: Event) => {
+      if (pendingExport) {
+        e.preventDefault();
+        setPendingExport(null);
+      }
+    };
+    window.addEventListener('hozorban-close-modal', onCloseModal);
+    return () => window.removeEventListener('hozorban-close-modal', onCloseModal);
+  }, [pendingExport]);
+
+  const runExport = async (mode: ExportActionMode) => {
+    if (exporting || !pendingExport) return;
+    const { run, label } = pendingExport;
+    setPendingExport(null);
     setExporting(true);
     try {
-      const status = await task();
-      if (status === 'saved') {
-        onNotify?.(`${label} با موفقیت آماده و ذخیره شد.`);
+      const result = await run(mode);
+      if (result.status === 'saved') {
+        if (mode === 'share') {
+          onNotify?.(`${label} آماده اشتراک‌گذاری شد.`);
+        } else if (result.locationLabel) {
+          onNotify?.(`${label} در «${result.locationLabel}» ذخیره شد.`);
+        } else {
+          onNotify?.(`${label} با موفقیت ذخیره شد.`);
+        }
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
@@ -494,30 +521,32 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
             disabled={reports.length === 0}
             busy={exporting}
             onExcel={() =>
-              void runExport(
-                () =>
+              setPendingExport({
+                label: 'فایل اکسل گزارش کل کلاس',
+                run: (mode) =>
                   exportCourseSummaryXlsx(
                     courseDisplayName,
                     reports,
                     sessions,
                     courseAttendance,
                     maxAbsences,
+                    mode,
                   ),
-                'فایل اکسل گزارش کل کلاس',
-              )
+              })
             }
             onPdf={() =>
-              void runExport(
-                () =>
+              setPendingExport({
+                label: 'فایل PDF گزارش کل کلاس',
+                run: (mode) =>
                   exportCourseSummaryPdf(
                     courseDisplayName,
                     reports,
                     sessions,
                     courseAttendance,
                     maxAbsences,
+                    mode,
                   ),
-                'فایل PDF گزارش کل کلاس',
-              )
+              })
             }
           />
         </div>
@@ -789,28 +818,30 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
             busy={exporting}
             onExcel={() => {
               if (selectedSession && selectedSessionData) {
-                void runExport(
-                  () =>
+                setPendingExport({
+                  label: 'فایل اکسل جلسه',
+                  run: (mode) =>
                     exportSessionReportXlsx(
                       courseDisplayName,
                       selectedSession,
                       selectedSessionData.rowsForCsv,
+                      mode,
                     ),
-                  'فایل اکسل جلسه',
-                );
+                });
               }
             }}
             onPdf={() => {
               if (selectedSession && selectedSessionData) {
-                void runExport(
-                  () =>
+                setPendingExport({
+                  label: 'فایل PDF جلسه',
+                  run: (mode) =>
                     exportSessionReportPdf(
                       courseDisplayName,
                       selectedSession,
                       selectedSessionData.rowsForCsv,
+                      mode,
                     ),
-                  'فایل PDF جلسه',
-                );
+                });
               }
             }}
           />
@@ -924,26 +955,28 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
             disabled={sessions.length === 0}
             busy={exporting}
             onExcel={() =>
-              void runExport(
-                () =>
+              setPendingExport({
+                label: 'فایل اکسل گزارش زمانی',
+                run: (mode) =>
                   exportTimelineReportXlsx(
                     courseDisplayName,
                     monthlyCounts,
                     sessionsWithMostAbsences,
+                    mode,
                   ),
-                'فایل اکسل گزارش زمانی',
-              )
+              })
             }
             onPdf={() =>
-              void runExport(
-                () =>
+              setPendingExport({
+                label: 'فایل PDF گزارش زمانی',
+                run: (mode) =>
                   exportTimelineReportPdf(
                     courseDisplayName,
                     monthlyCounts,
                     sessionsWithMostAbsences,
+                    mode,
                   ),
-                'فایل PDF گزارش زمانی',
-              )
+              })
             }
           />
         </div>
@@ -1032,6 +1065,78 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
       </section>
         </>
       )}
+
+      <ModalDialog
+        open={pendingExport !== null}
+        onClose={() => setPendingExport(null)}
+        title="ذخیره یا اشتراک‌گذاری گزارش"
+        actions={
+          <button
+            type="button"
+            onClick={() => setPendingExport(null)}
+            className="px-4 py-2 rounded-xl text-[14px] font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
+          >
+            انصراف
+          </button>
+        }
+      >
+        <div className="flex flex-col gap-2.5">
+          <p className="text-[13px] text-slate-600 leading-relaxed mb-1">
+            روش دریافت <span className="font-bold text-[#0F172A]">{pendingExport?.label}</span> را
+            انتخاب کنید:
+          </p>
+
+          <button
+            type="button"
+            onClick={() => void runExport('picker')}
+            className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#0F766E] hover:bg-[#115E59] text-white text-right transition cursor-pointer shadow-sm"
+          >
+            <span className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+              <FolderOpen className="w-5 h-5" />
+            </span>
+            <span className="flex flex-col min-w-0">
+              <span className="text-[14px] font-extrabold">انتخاب محل ذخیره در حافظه گوشی</span>
+              <span className="text-[11.5px] text-white/85">
+                انتخاب پوشه دلخواه روی دستگاه برای ذخیره فایل
+              </span>
+            </span>
+          </button>
+
+          {Capacitor.isNativePlatform() && (
+            <button
+              type="button"
+              onClick={() => void runExport('documents')}
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#DCF5EC] hover:bg-[#CCFBF1] text-[#0F6A52] text-right transition cursor-pointer"
+            >
+              <span className="w-10 h-10 rounded-xl bg-white/75 flex items-center justify-center shrink-0">
+                <FolderDown className="w-5 h-5" />
+              </span>
+              <span className="flex flex-col min-w-0">
+                <span className="text-[14px] font-extrabold">ذخیره مستقیم در Documents/Hozorban</span>
+                <span className="text-[11.5px] text-[#0F6A52]/80">
+                  ذخیره سریع در پوشه اختصاصی برنامه در اسناد
+                </span>
+              </span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void runExport('share')}
+            className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-right transition cursor-pointer"
+          >
+            <span className="w-10 h-10 rounded-xl bg-slate-100 text-[#0F6A52] flex items-center justify-center shrink-0">
+              <Share2 className="w-5 h-5" />
+            </span>
+            <span className="flex flex-col min-w-0">
+              <span className="text-[14px] font-extrabold">اشتراک‌گذاری فایل</span>
+              <span className="text-[11.5px] text-slate-500">
+                ارسال از طریق پیام‌رسان‌ها، ایمیل یا برنامه‌های دیگر
+              </span>
+            </span>
+          </button>
+        </div>
+      </ModalDialog>
     </div>
   );
 };
