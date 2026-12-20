@@ -13,8 +13,9 @@ import {
   Users,
 } from 'lucide-react';
 import heroBannerBg from '../assets/images/hero_banner_bg_1797776690683.jpg';
-import { Course } from '../types';
+import { AppThemeId, Course } from '../types';
 import { UpcomingClassInfo } from '../utils/reminders';
+import { getThemeMeta } from '../utils/themes';
 import { formatCourseSchedule, persianFullDate, toPersianDigits } from '../utils/persian';
 import { EmptyState, ModalDialog } from './CommonUI';
 
@@ -24,6 +25,7 @@ interface HomeScreenProps {
   studentCounts: Record<number, number>;
   sessionCounts: Record<number, number>;
   upcomingClass?: UpcomingClassInfo | null;
+  theme?: AppThemeId;
   onAdd: () => void;
   onOpen: (course: Course) => void;
   onEdit: (course: Course) => void;
@@ -60,11 +62,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   studentCounts,
   sessionCounts,
   upcomingClass,
+  theme = 'emerald',
   onAdd,
   onOpen,
   onEdit,
   onDelete,
 }) => {
+  const heroFilter = getThemeMeta(theme).heroFilter;
   const totalSessionsCount = Object.values(sessionCounts).reduce((sum, n) => sum + n, 0);
   const todayLabel = persianFullDate(Date.now());
 
@@ -152,7 +156,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           src={heroBannerBg}
           alt=""
           aria-hidden="true"
-          className="absolute inset-0 w-full h-full object-cover object-right pointer-events-none select-none"
+          style={heroFilter !== 'none' ? { filter: heroFilter } : undefined}
+          className="absolute inset-0 w-full h-full object-cover object-right pointer-events-none select-none transition-[filter] duration-300"
         />
         <div
           aria-hidden="true"

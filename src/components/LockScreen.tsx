@@ -85,7 +85,11 @@ export const LockScreen: React.FC<LockScreenProps> = ({
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 z-[100] bg-gradient-to-b from-[#064E43] via-[#0A6254] to-[#063A32] text-white flex flex-col items-center justify-between px-6 py-12 select-none"
+      style={{
+        background:
+          'linear-gradient(to bottom, var(--hb-lock-from), var(--hb-lock-via), var(--hb-lock-to))',
+      }}
+      className="fixed inset-0 z-[100] text-white flex flex-col items-center justify-between px-6 py-12 select-none"
     >
       {/* Top logo & prompt */}
       <div className="flex flex-col items-center gap-3 mt-4">

@@ -7,6 +7,8 @@ import {
   BarChart2,
   Bell,
   Check,
+  ChevronLeft,
+  Database,
   Download,
   FileText,
   Fingerprint,
@@ -16,6 +18,7 @@ import {
   Info,
   Lock,
   MoreVertical,
+  Palette,
   Pencil,
   Settings,
   Share2,
@@ -79,6 +82,7 @@ import {
   registerBiometricCredential,
   saveAppSettings,
 } from './utils/security';
+import { APP_THEMES, applyTheme, isValidThemeId } from './utils/themes';
 import {
   formatCourseWithSchedule,
   jalaliToMillis,
@@ -118,6 +122,7 @@ export function App() {
 
   useEffect(() => {
     saveAppSettings(settings);
+    applyTheme(settings.theme);
   }, [settings]);
 
   useEffect(() => {
@@ -189,6 +194,9 @@ export function App() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [showAboutDialog, setShowAboutDialog] = useState(false);
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<
+    'menu' | 'appearance' | 'reminder' | 'security' | 'backup'
+  >('menu');
   const [pinInput, setPinInput] = useState('');
   const [pinConfirm, setPinConfirm] = useState('');
   const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
@@ -504,7 +512,11 @@ export function App() {
       return;
     }
     if (showSettingsDialog) {
-      setShowSettingsDialog(false);
+      if (settingsSection !== 'menu') {
+        setSettingsSection('menu');
+      } else {
+        setShowSettingsDialog(false);
+      }
       return;
     }
     if (showAboutDialog) {
@@ -645,6 +657,7 @@ export function App() {
         ...(typeof restoredSettings.reminderMinutesBefore === 'number'
           ? { reminderMinutesBefore: restoredSettings.reminderMinutesBefore }
           : {}),
+        ...(isValidThemeId(restoredSettings.theme) ? { theme: restoredSettings.theme } : {}),
       }));
     }
     setAttendanceDirty(false);
@@ -754,12 +767,12 @@ export function App() {
         >
           <path
             d="M230,0 L540,0 L540,126 C460,118 395,86 340,46 C295,14 260,4 230,0 Z"
-            fill="#D8F3E8"
+            fill="var(--hb-wave-1)"
             fillOpacity="0.65"
           />
           <path
             d="M360,0 L540,0 L540,86 C485,80 435,55 395,25 C378,12 368,4 360,0 Z"
-            fill="#C7EFE0"
+            fill="var(--hb-wave-2)"
             fillOpacity="0.45"
           />
         </svg>
@@ -772,7 +785,7 @@ export function App() {
         >
           <path
             d="M170,150 L540,150 L540,18 C470,22 415,62 355,104 C300,140 230,148 170,150 Z"
-            fill="#D5F2E6"
+            fill="var(--hb-wave-3)"
             fillOpacity="0.72"
           />
         </svg>
@@ -822,65 +835,32 @@ export function App() {
                   {menuOpen && (
                     <>
                       <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-                      <div className="absolute left-0 top-11 w-64 rounded-2xl bg-white text-[#0F172A] shadow-xl py-1.5 z-50 border border-slate-100">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            setShowBackupDialog(true);
-                          }}
-                          className="w-full text-right px-4 py-2.5 text-[14px] hover:bg-[#F8FAFC] cursor-pointer"
-                        >
-                          پشتیبان‌گیری از همه داده‌ها
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            void openRestoreDialog();
-                          }}
-                          className="w-full text-right px-4 py-2.5 text-[14px] hover:bg-[#F8FAFC] cursor-pointer"
-                        >
-                          بازیابی از فایل پشتیبان
-                        </button>
-                        <div className="my-1 border-t border-slate-100" />
+                      <div className="absolute left-0 top-11 w-52 rounded-2xl bg-white text-[#0F172A] shadow-xl py-1.5 z-50 border border-slate-100 overflow-hidden">
                         <button
                           type="button"
                           onClick={() => {
                             setMenuOpen(false);
                             setPinInput('');
                             setPinConfirm('');
+                            setSettingsSection('menu');
                             setShowSettingsDialog(true);
                           }}
-                          className="w-full text-right px-4 py-2.5 text-[14px] text-[#0F172A] font-medium hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2"
+                          className="w-full text-right px-4 py-3 text-[14.5px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
                         >
-                          <Settings className="w-4 h-4 text-[#0F766E] shrink-0" />
-                          <span>تنظیمات، یادآور و امنیت</span>
+                          <Settings className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
+                          <span>تنظیمات</span>
                         </button>
-                        {settings.pinEnabled && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setMenuOpen(false);
-                              setLocked(true);
-                            }}
-                            className="w-full text-right px-4 py-2.5 text-[14px] text-[#0F6A52] font-semibold hover:bg-[#F0FDFA] cursor-pointer flex items-center gap-2"
-                          >
-                            <Lock className="w-4 h-4 shrink-0" />
-                            <span>قفل کردن برنامه</span>
-                          </button>
-                        )}
-                        <div className="my-1 border-t border-slate-100" />
+                        <div className="mx-3 border-t border-slate-100" />
                         <button
                           type="button"
                           onClick={() => {
                             setMenuOpen(false);
                             setShowAboutDialog(true);
                           }}
-                          className="w-full text-right px-4 py-2.5 text-[14px] text-[#0F172A] font-medium hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2"
+                          className="w-full text-right px-4 py-3 text-[14.5px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
                         >
-                          <Info className="w-4 h-4 text-[#0F766E] shrink-0" />
-                          <span>درباره برنامه و سازنده</span>
+                          <Info className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
+                          <span>درباره سازنده</span>
                         </button>
                       </div>
                     </>
@@ -1061,6 +1041,7 @@ export function App() {
               studentCounts={studentCounts}
               sessionCounts={sessionCounts}
               upcomingClass={upcomingClass}
+              theme={settings.theme ?? 'emerald'}
               onAdd={() => {
                 setCourseName('');
                 setCourseDescription('');
@@ -2130,6 +2111,7 @@ export function App() {
                   const res = await saveBackupWithLocationPicker(db, {
                     reminderEnabled: settings.reminderEnabled,
                     reminderMinutesBefore: settings.reminderMinutesBefore,
+                    theme: settings.theme ?? 'emerald',
                   });
                   setShowBackupDialog(false);
                   if (res.status === 'saved') {
@@ -2160,6 +2142,7 @@ export function App() {
                     const savedPath = await saveBackupToDocumentsFolder(db, {
                       reminderEnabled: settings.reminderEnabled,
                       reminderMinutesBefore: settings.reminderMinutesBefore,
+                      theme: settings.theme ?? 'emerald',
                     });
                     setShowBackupDialog(false);
                     setMessage(`فایل پشتیبان با موفقیت در مسیر «${savedPath}» ذخیره شد.`);
@@ -2385,28 +2368,186 @@ export function App() {
           </p>
         </ModalDialog>
 
-        {/* Dialog: Settings, Reminders & Security */}
+        {/* Dialog: Categorized Settings */}
         <ModalDialog
           open={showSettingsDialog}
-          onClose={() => setShowSettingsDialog(false)}
-          title="تنظیمات، یادآور و امنیت"
+          onClose={() => {
+            setShowSettingsDialog(false);
+            setSettingsSection('menu');
+          }}
+          title={
+            settingsSection === 'appearance'
+              ? 'تنظیمات ظاهری'
+              : settingsSection === 'reminder'
+                ? 'یادآور شروع کلاس'
+                : settingsSection === 'security'
+                  ? 'رمز عبور و امنیت'
+                  : settingsSection === 'backup'
+                    ? 'پشتیبان‌گیری و بازیابی'
+                    : 'تنظیمات'
+          }
           actions={
-            <button
-              type="button"
-              onClick={() => setShowSettingsDialog(false)}
-              className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#0F766E] hover:bg-[#F0FDFA] cursor-pointer"
-            >
-              بستن
-            </button>
+            settingsSection !== 'menu' ? (
+              <button
+                type="button"
+                onClick={() => setSettingsSection('menu')}
+                className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#0F766E] hover:bg-[#F0FDFA] cursor-pointer"
+              >
+                بازگشت به تنظیمات
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSettingsDialog(false);
+                  setSettingsSection('menu');
+                }}
+                className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#0F766E] hover:bg-[#F0FDFA] cursor-pointer"
+              >
+                بستن
+              </button>
+            )
           }
         >
-          <div className="flex flex-col gap-3.5">
-            {/* Reminder section */}
-            <div className="rounded-2xl bg-[#F4F9F7] border border-[#D4EFE4] p-3.5 flex flex-col gap-2.5">
-              <div className="flex items-center justify-between gap-2">
+          {settingsSection === 'menu' && (
+            <div className="flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={() => setSettingsSection('appearance')}
+                className="w-full rounded-2xl bg-[#F8FAFC] hover:bg-[#F0FDFA] border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-right"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#DCF5EC] text-[#0F6A52] flex items-center justify-center shrink-0">
+                    <Palette className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[14.5px] font-bold text-[#0F172A]">تنظیمات ظاهری</p>
+                    <p className="text-[12px] text-slate-500 truncate">
+                      تم فعلی: {APP_THEMES.find((t) => t.id === (settings.theme ?? 'emerald'))?.name ?? 'زمردی'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronLeft className="w-4.5 h-4.5 text-slate-400 shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSettingsSection('reminder')}
+                className="w-full rounded-2xl bg-[#F8FAFC] hover:bg-[#F0FDFA] border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-right"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#DCF5EC] text-[#0F6A52] flex items-center justify-center shrink-0">
+                    <Bell className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[14.5px] font-bold text-[#0F172A]">یادآور شروع کلاس</p>
+                    <p className="text-[12px] text-slate-500 truncate">
+                      {settings.reminderEnabled
+                        ? `فعال · ${toPersianDigits(settings.reminderMinutesBefore)} دقیقه قبل`
+                        : 'غیرفعال'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronLeft className="w-4.5 h-4.5 text-slate-400 shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPinInput('');
+                  setPinConfirm('');
+                  setSettingsSection('security');
+                }}
+                className="w-full rounded-2xl bg-[#F8FAFC] hover:bg-[#F0FDFA] border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-right"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#DCF5EC] text-[#0F6A52] flex items-center justify-center shrink-0">
+                    <Shield className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[14.5px] font-bold text-[#0F172A]">رمز عبور و امنیت</p>
+                    <p className="text-[12px] text-slate-500 truncate">
+                      {settings.pinEnabled ? 'قفل ۴ رقمی فعال' : 'قفل غیرفعال'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronLeft className="w-4.5 h-4.5 text-slate-400 shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSettingsSection('backup')}
+                className="w-full rounded-2xl bg-[#F8FAFC] hover:bg-[#F0FDFA] border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-right"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#DCF5EC] text-[#0F6A52] flex items-center justify-center shrink-0">
+                    <Database className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[14.5px] font-bold text-[#0F172A]">پشتیبان‌گیری و بازیابی</p>
+                    <p className="text-[12px] text-slate-500 truncate">
+                      ذخیره و بازگردانی کامل اطلاعات
+                    </p>
+                  </div>
+                </div>
+                <ChevronLeft className="w-4.5 h-4.5 text-slate-400 shrink-0" />
+              </button>
+            </div>
+          )}
+
+          {settingsSection === 'appearance' && (
+            <div className="flex flex-col gap-3">
+              <p className="text-[13px] text-slate-500">
+                یکی از تم‌های زیر را برای تغییر رنگ‌بندی و حالت صفحه انتخاب کنید:
+              </p>
+              <div className="grid grid-cols-3 gap-2.5">
+                {APP_THEMES.map((t) => {
+                  const active = (settings.theme ?? 'emerald') === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setSettings((prev) => ({ ...prev, theme: t.id }))}
+                      className={`relative rounded-xl p-2 border flex flex-col items-center gap-1.5 transition cursor-pointer ${
+                        active
+                          ? 'bg-white border-[#0F766E] ring-1 ring-[#0F766E]/30 shadow-xs'
+                          : 'bg-white border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="relative flex items-center justify-center w-full h-8 rounded-lg overflow-hidden border border-black/5">
+                        <span
+                          className="w-1/2 h-full"
+                          style={{ backgroundColor: t.primary }}
+                        />
+                        <span
+                          className="w-1/2 h-full"
+                          style={{ backgroundColor: t.surface }}
+                        />
+                        {active && (
+                          <span className="absolute inset-0 flex items-center justify-center">
+                            <span className="w-5 h-5 rounded-full bg-white text-[#0F172A] shadow-sm flex items-center justify-center">
+                              <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                            </span>
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-col items-center leading-tight">
+                        <span className="text-[12px] font-bold text-[#0F172A]">{t.name}</span>
+                        <span className="text-[10px] text-slate-500">{t.subtitle}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {settingsSection === 'reminder' && (
+            <div className="flex flex-col gap-3">
+              <div className="rounded-2xl bg-[#F4F9F7] border border-[#D4EFE4] p-3.5 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-[14px] font-bold text-[#0F172A]">
                   <Bell className="w-4 h-4 text-[#0F766E]" />
-                  <span>یادآور شروع کلاس</span>
+                  <span>فعال‌سازی یادآور کلاس</span>
                 </div>
                 <button
                   type="button"
@@ -2417,7 +2558,7 @@ export function App() {
                     }
                     setSettings((prev) => ({ ...prev, reminderEnabled: next }));
                   }}
-                  className={`px-3 py-1 rounded-full text-[12px] font-bold cursor-pointer transition ${
+                  className={`px-3.5 py-1.5 rounded-full text-[12px] font-bold cursor-pointer transition ${
                     settings.reminderEnabled
                       ? 'bg-[#0F766E] text-white'
                       : 'bg-slate-200 text-slate-600'
@@ -2426,9 +2567,9 @@ export function App() {
                   {settings.reminderEnabled ? 'فعال' : 'غیرفعال'}
                 </button>
               </div>
-              {settings.reminderEnabled && (
-                <div className="flex items-center justify-between gap-2 text-[12.5px] text-slate-600">
-                  <span>زمان یادآوری قبل از شروع:</span>
+              {settings.reminderEnabled ? (
+                <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-3.5 flex items-center justify-between gap-2 text-[13px] text-slate-700">
+                  <span className="font-medium">زمان یادآوری قبل از شروع:</span>
                   <select
                     value={settings.reminderMinutesBefore}
                     onChange={(e) =>
@@ -2437,7 +2578,7 @@ export function App() {
                         reminderMinutesBefore: Number(e.target.value),
                       }))
                     }
-                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-bold text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-bold text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
                   >
                     <option value={10}>۱۰ دقیقه قبل</option>
                     <option value={15}>۱۵ دقیقه قبل</option>
@@ -2445,18 +2586,23 @@ export function App() {
                     <option value={60}>۶۰ دقیقه قبل</option>
                   </select>
                 </div>
+              ) : (
+                <p className="text-[12.5px] text-slate-500 px-1 leading-relaxed">
+                  با فعال کردن این گزینه، پیش از شروع هر کلاس از طریق بنر و اعلان به شما یادآوری می‌شود.
+                </p>
               )}
             </div>
+          )}
 
-            {/* Security PIN & Biometric section */}
-            <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-3.5 flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-[14px] font-bold text-[#0F172A]">
+          {settingsSection === 'security' && (
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2 px-1">
+                <span className="flex items-center gap-2 text-[13.5px] font-bold text-[#0F172A]">
                   <Shield className="w-4 h-4 text-[#0F766E]" />
-                  <span>قفل امنیتی برنامه (رمز ۴ رقمی)</span>
-                </div>
+                  <span>وضعیت قفل ۴ رقمی:</span>
+                </span>
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                  className={`px-2.5 py-0.5 rounded-full text-[11.5px] font-bold ${
                     settings.pinEnabled
                       ? 'bg-[#DCF5EC] text-[#0F6A52]'
                       : 'bg-slate-200 text-slate-600'
@@ -2476,7 +2622,7 @@ export function App() {
                     setPinInput(normalizeDigits(e.target.value).replace(/\D/g, '').slice(0, 4))
                   }
                   placeholder={settings.pinEnabled ? 'رمز جدید (۴ رقم)' : 'رمز ۴ رقمی'}
-                  className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-center text-[14px] font-bold tracking-widest focus:outline-none focus:border-[#0F766E]"
+                  className="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-center text-[14px] font-bold tracking-widest focus:outline-none focus:border-[#0F766E]"
                 />
                 <input
                   type="password"
@@ -2487,7 +2633,7 @@ export function App() {
                     setPinConfirm(normalizeDigits(e.target.value).replace(/\D/g, '').slice(0, 4))
                   }
                   placeholder="تکرار رمز"
-                  className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-center text-[14px] font-bold tracking-widest focus:outline-none focus:border-[#0F766E]"
+                  className="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-center text-[14px] font-bold tracking-widest focus:outline-none focus:border-[#0F766E]"
                 />
               </div>
 
@@ -2515,7 +2661,7 @@ export function App() {
                     setPinConfirm('');
                     setMessage('قفل ۴ رقمی برنامه با موفقیت فعال شد.');
                   }}
-                  className="flex-1 py-2 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-[13px] font-bold cursor-pointer transition"
+                  className="flex-1 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-[13.5px] font-bold cursor-pointer transition"
                 >
                   {settings.pinEnabled ? 'تغییر رمز' : 'فعال‌سازی قفل'}
                 </button>
@@ -2534,15 +2680,30 @@ export function App() {
                       setLocked(false);
                       setMessage('قفل امنیتی برنامه غیرفعال شد.');
                     }}
-                    className="px-3.5 py-2 rounded-xl bg-[#FFE4E6] hover:bg-[#fecdd3] text-[#BE123C] text-[13px] font-bold cursor-pointer transition"
+                    className="px-3.5 py-2.5 rounded-xl bg-[#FFE4E6] hover:bg-[#fecdd3] text-[#BE123C] text-[13.5px] font-bold cursor-pointer transition"
                   >
                     حذف قفل
                   </button>
                 )}
               </div>
 
+              {settings.pinEnabled && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSettingsDialog(false);
+                    setSettingsSection('menu');
+                    setLocked(true);
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-[#DCF5EC] hover:bg-[#CCFBF1] text-[#0F6A52] text-[13.5px] font-bold flex items-center justify-center gap-2 cursor-pointer transition"
+                >
+                  <Lock className="w-4 h-4 shrink-0" />
+                  <span>قفل کردن فوری برنامه</span>
+                </button>
+              )}
+
               {settings.pinEnabled && biometricAvailable && (
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200">
+                <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 px-3.5 py-2.5 flex items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-700">
                     <Fingerprint className="w-4 h-4 text-[#0F766E]" />
                     <span>باز کردن با اثر انگشت / چهره</span>
@@ -2581,7 +2742,40 @@ export function App() {
                 </div>
               )}
             </div>
-          </div>
+          )}
+
+          {settingsSection === 'backup' && (
+            <div className="flex flex-col gap-2.5">
+              <p className="text-[13px] text-slate-500 leading-relaxed mb-0.5">
+                می‌توانید از همه کلاس‌ها، دانشجویان، جلسات و تنظیمات خود نسخه پشتیبان تهیه کنید یا
+                فایل قبلی را بازگردانی نمایید.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSettingsDialog(false);
+                  setSettingsSection('menu');
+                  setShowBackupDialog(true);
+                }}
+                className="w-full px-4 py-3 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white font-bold text-[14px] flex items-center justify-center gap-2 cursor-pointer transition"
+              >
+                <FolderDown className="w-4.5 h-4.5 shrink-0" />
+                <span>پشتیبان‌گیری از همه داده‌ها</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSettingsDialog(false);
+                  setSettingsSection('menu');
+                  void openRestoreDialog();
+                }}
+                className="w-full px-4 py-3 rounded-xl bg-[#DCF5EC] hover:bg-[#CCFBF1] text-[#0F6A52] font-bold text-[14px] flex items-center justify-center gap-2 cursor-pointer transition"
+              >
+                <FolderOpen className="w-4.5 h-4.5 shrink-0" />
+                <span>بازیابی از فایل پشتیبان</span>
+              </button>
+            </div>
+          )}
         </ModalDialog>
 
         {/* Dialog: Info Message */}

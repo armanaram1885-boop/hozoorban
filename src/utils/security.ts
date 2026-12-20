@@ -1,4 +1,5 @@
 import { AppSettings } from '../types';
+import { isValidThemeId } from './themes';
 
 const SETTINGS_KEY = 'hozorban_settings_v1';
 
@@ -7,6 +8,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reminderMinutesBefore: 15,
   pinEnabled: false,
   biometricEnabled: false,
+  theme: 'emerald',
 };
 
 export function loadAppSettings(): AppSettings {
@@ -29,6 +31,7 @@ export function loadAppSettings(): AppSettings {
         typeof parsed.biometricCredentialId === 'string'
           ? parsed.biometricCredentialId
           : undefined,
+      theme: isValidThemeId(parsed.theme) ? parsed.theme : 'emerald',
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

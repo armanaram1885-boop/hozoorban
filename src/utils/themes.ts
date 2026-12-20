@@ -1,0 +1,98 @@
+import { AppThemeId } from '../types';
+
+export interface ThemeMeta {
+  id: AppThemeId;
+  name: string;
+  subtitle: string;
+  primary: string;
+  soft: string;
+  surface: string;
+  metaColor: string;
+  heroFilter: string;
+  isDark?: boolean;
+}
+
+export const APP_THEMES: ThemeMeta[] = [
+  {
+    id: 'emerald',
+    name: 'زمردی',
+    subtitle: 'پیش‌فرض',
+    primary: '#0F766E',
+    soft: '#DCF5EC',
+    surface: '#F4F9F7',
+    metaColor: '#0F766E',
+    heroFilter: 'none',
+  },
+  {
+    id: 'navy',
+    name: 'سرمه‌ای',
+    subtitle: 'دانشگاهی',
+    primary: '#1D4ED8',
+    soft: '#DBEAFE',
+    surface: '#F3F7FD',
+    metaColor: '#1D4ED8',
+    heroFilter: 'hue-rotate(48deg) saturate(1.12)',
+  },
+  {
+    id: 'indigo',
+    name: 'نیلی',
+    subtitle: 'مدرن',
+    primary: '#4338CA',
+    soft: '#E0E7FF',
+    surface: '#F4F5FC',
+    metaColor: '#4338CA',
+    heroFilter: 'hue-rotate(78deg) saturate(1.06)',
+  },
+  {
+    id: 'plum',
+    name: 'ارغوانی',
+    subtitle: 'ملایم',
+    primary: '#7E22CE',
+    soft: '#F3E8FF',
+    surface: '#F8F4FC',
+    metaColor: '#7E22CE',
+    heroFilter: 'hue-rotate(116deg) saturate(1.02)',
+  },
+  {
+    id: 'amber',
+    name: 'کهربایی',
+    subtitle: 'گرم',
+    primary: '#B45309',
+    soft: '#FEF3C7',
+    surface: '#FBF7F0',
+    metaColor: '#B45309',
+    heroFilter: 'hue-rotate(-134deg) saturate(1.18) brightness(0.95)',
+  },
+  {
+    id: 'dark',
+    name: 'شبانه',
+    subtitle: 'حالت تاریک',
+    primary: '#14B8A6',
+    soft: '#1E293B',
+    surface: '#0F172A',
+    metaColor: '#0F172A',
+    heroFilter: 'brightness(0.76) saturate(0.88)',
+    isDark: true,
+  },
+];
+
+const VALID_THEME_IDS = new Set<string>(APP_THEMES.map((t) => t.id));
+
+export function isValidThemeId(value: unknown): value is AppThemeId {
+  return typeof value === 'string' && VALID_THEME_IDS.has(value);
+}
+
+export function getThemeMeta(themeId: AppThemeId | undefined): ThemeMeta {
+  return APP_THEMES.find((t) => t.id === themeId) ?? APP_THEMES[0];
+}
+
+export function applyTheme(themeId: AppThemeId | undefined): void {
+  if (typeof document === 'undefined') return;
+  const meta = getThemeMeta(themeId);
+  document.documentElement.dataset.theme = meta.id;
+  document.documentElement.style.colorScheme = meta.isDark ? 'dark' : 'light';
+  const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeColorMeta) {
+    themeColorMeta.setAttribute('content', meta.metaColor);
+  }
+}

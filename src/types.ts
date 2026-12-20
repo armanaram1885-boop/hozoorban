@@ -1,6 +1,7 @@
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE';
 export type AbsenceType = 'NONE' | 'EXCUSED' | 'UNEXCUSED';
 export type SessionType = 'REGULAR' | 'CANCELLED' | 'MAKEUP';
+export type AppThemeId = 'emerald' | 'navy' | 'indigo' | 'plum' | 'amber' | 'dark';
 
 export interface Course {
   id: number;
@@ -75,6 +76,7 @@ export interface AppSettings {
   pinSalt?: string;
   biometricEnabled?: boolean;
   biometricCredentialId?: string;
+  theme?: AppThemeId;
 }
 
 export interface BackupPayload extends HozorbanDatabaseState {
@@ -82,5 +84,5 @@ export interface BackupPayload extends HozorbanDatabaseState {
   version: number;
   nameOrderVersion?: number;
   exportedAt: number;
-  settings?: Partial<Pick<AppSettings, 'reminderEnabled' | 'reminderMinutesBefore'>>;
+  settings?: Partial<Pick<AppSettings, 'reminderEnabled' | 'reminderMinutesBefore' | 'theme'>>;
 }
