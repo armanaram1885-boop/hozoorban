@@ -6,6 +6,7 @@ import {
   BarChart2,
   Calendar,
   CalendarDays,
+  Check,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -37,7 +38,12 @@ import {
   exportTimelineReportXlsx,
 } from '../utils/reportExport';
 import { shareStudentStatus } from '../utils/shareStudent';
-import { formatCourseWithSchedule, persianDate, toPersianDigits } from '../utils/persian';
+import {
+  formatCourseSchedule,
+  formatCourseWithSchedule,
+  persianDate,
+  toPersianDigits,
+} from '../utils/persian';
 import { CircularProgress, EmptyState, ModalDialog } from './CommonUI';
 
 interface ReportsScreenProps {
@@ -103,18 +109,44 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
     label: string;
     run: (mode: ExportActionMode) => Promise<SaveActionResult>;
   } | null>(null);
-  const courseSelectRef = useRef<HTMLSelectElement>(null);
+  const [courseMenuOpen, setCourseMenuOpen] = useState<boolean>(false);
+  const coursePickerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!courseMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
+      if (coursePickerRef.current && !coursePickerRef.current.contains(e.target as Node)) {
+        setCourseMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setCourseMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [courseMenuOpen]);
 
   useEffect(() => {
     const onCloseModal = (e: Event) => {
       if (pendingExport) {
         e.preventDefault();
         setPendingExport(null);
+      } else if (courseMenuOpen) {
+        e.preventDefault();
+        setCourseMenuOpen(false);
       }
     };
     window.addEventListener('hozorban-close-modal', onCloseModal);
     return () => window.removeEventListener('hozorban-close-modal', onCloseModal);
-  }, [pendingExport]);
+  }, [pendingExport, courseMenuOpen]);
 
   const runExport = async (mode: ExportActionMode) => {
     if (exporting || !pendingExport) return;
@@ -335,7 +367,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
   return (
     <div key={refreshTick} className="flex flex-col p-4 pb-28 gap-4">
       {/* Card 1: انتخاب کلاس فعال */}
-      <section className="rounded-[24px] bg-white p-4 shadow-[0_3px_16px_rgba(15,23,42,0.05)] border border-slate-100 flex flex-col gap-3.5">
+      <section className="relative z-20 rounded-[24px] bg-white p-4 shadow-[0_3px_16px_rgba(15,23,42,0.05)] border border-slate-100 flex flex-col gap-3.5">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-[14px] bg-[#E8F8F2] text-[#0F6A52] flex items-center justify-center shrink-0">
             <GraduationCap className="w-5 h-5" strokeWidth={2} />
@@ -348,22 +380,118 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
           </div>
         </div>
 
-        <div className="relative w-full h-[50px] rounded-[16px] border border-slate-200 bg-white flex items-center px-3.5 hover:border-[#0F766E]/50 transition">
-          <CalendarDays className="w-5 h-5 text-slate-500 shrink-0 pointer-events-none" />
-          <select
-            ref={courseSelectRef}
-            value={selectedCourse?.id ?? 0}
-            onChange={(e) => onSelectCourse(Number(e.target.value))}
-            className="flex-1 min-w-0 h-full appearance-none bg-transparent px-2.5 text-[14.5px] font-bold text-[#0F172A] focus:outline-none cursor-pointer pl-7"
+        {/* Custom themed graphical course picker */}
+        <div ref={coursePickerRef} className="relative w-full">
+          <button
+            type="button"
+            aria-haspopup="listbox"
+            aria-expanded={courseMenuOpen}
+            onClick={() => setCourseMenuOpen((open) => !open)}
+            className={`w-full min-h-[52px] rounded-[16px] border px-3.5 py-2 flex items-center justify-between gap-2.5 text-right transition cursor-pointer ${
+              courseMenuOpen
+                ? 'bg-[#E8F8F2] border-[#0F766E] shadow-[0_0_0_3px_rgba(15,118,110,0.08)]'
+                : 'bg-[#F0FDFA] border-[#D4EFE4] hover:border-[#0F766E]/50'
+            }`}
           >
-            <option value={0}>انتخاب کلاس مورد نظر...</option>
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>
-                {formatCourseWithSchedule(c)}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <CalendarDays className="w-5 h-5 text-[#0F6A52] shrink-0" />
+              {selectedCourse ? (
+                <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                  <span className="text-[15px] font-extrabold text-[#0F172A] truncate">
+                    {selectedCourse.title}
+                  </span>
+                  {formatCourseSchedule(selectedCourse) && (
+                    <span className="px-2.5 py-0.5 rounded-lg bg-[#DCF5EC] text-[#0F6A52] text-[12px] font-semibold whitespace-nowrap shrink-0 tabular-nums">
+                      {formatCourseSchedule(selectedCourse)}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <span className="text-[15px] font-bold text-[#0F172A]">
+                  انتخاب کلاس مورد نظر...
+                </span>
+              )}
+            </div>
+            <ChevronDown
+              className={`w-4.5 h-4.5 text-[#0F6A52] shrink-0 transition-transform duration-200 ${
+                courseMenuOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {courseMenuOpen && (
+            <div
+              role="listbox"
+              aria-label="فهرست کلاس‌ها"
+              className="absolute left-0 right-0 top-[calc(100%+8px)] z-30 rounded-[20px] bg-white border border-slate-100 shadow-[0_14px_34px_rgba(15,23,42,0.16)] p-2 flex flex-col gap-1 max-h-[300px] overflow-y-auto"
+            >
+              {courses.map((c, idx) => {
+                const isSelected = selectedCourse?.id === c.id;
+                const schedule = formatCourseSchedule(c);
+                const prevSelected = idx > 0 && selectedCourse?.id === courses[idx - 1].id;
+                const showDivider = idx > 0 && !isSelected && !prevSelected;
+
+                return (
+                  <React.Fragment key={c.id}>
+                    {showDivider && (
+                      <div className="mx-3 border-t border-slate-100" aria-hidden="true" />
+                    )}
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      onClick={() => {
+                        onSelectCourse(c.id);
+                        setCourseMenuOpen(false);
+                      }}
+                      style={
+                        isSelected
+                          ? {
+                              background:
+                                'linear-gradient(135deg, var(--hb-primary) 0%, var(--hb-primary-dark) 100%)',
+                            }
+                          : undefined
+                      }
+                      className={`w-full rounded-[15px] px-3.5 py-3 flex items-center gap-2.5 text-right transition cursor-pointer ${
+                        isSelected
+                          ? 'text-white shadow-[0_6px_16px_rgba(15,23,42,0.16)]'
+                          : 'bg-white text-[#0F172A] hover:bg-[#F0FDFA]'
+                      }`}
+                    >
+                      {isSelected ? (
+                        <span className="w-6 h-6 rounded-full bg-white flex items-center justify-center shrink-0 shadow-xs">
+                          <Check className="w-3.5 h-3.5 text-[#0F6A52]" strokeWidth={3.2} />
+                        </span>
+                      ) : (
+                        <span className="w-6 h-6 rounded-full border-2 border-slate-300 shrink-0" />
+                      )}
+
+                      <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
+                        <span
+                          className={`text-[15px] font-extrabold truncate ${
+                            isSelected ? 'text-white' : 'text-[#0F172A]'
+                          }`}
+                        >
+                          {c.title}
+                        </span>
+                        {schedule && (
+                          <span
+                            className={`px-2.5 py-0.5 rounded-lg text-[12px] font-semibold whitespace-nowrap shrink-0 tabular-nums ${
+                              isSelected
+                                ? 'bg-white/20 text-white border border-white/25'
+                                : 'bg-[#E8F8F2] text-[#0F6A52]'
+                            }`}
+                          >
+                            {schedule}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {selectedCourse && (
@@ -398,14 +526,14 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
             لطفاً برای مشاهده گزارش، کلاس مورد نظر را انتخاب نمایید.
           </p>
 
-          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+          <div className="flex flex-col items-center justify-center gap-2.5 w-full max-w-[180px] pt-1">
             <button
               type="button"
               onClick={() => {
-                courseSelectRef.current?.focus();
-                onNotify?.('ابتدا کلاس مورد نظر را از کادر بالا انتخاب کنید.');
+                setCourseMenuOpen(true);
+                onNotify?.('کلاس مورد نظر را از فهرست بالا انتخاب کنید.');
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#E8F8F2] hover:bg-[#DCF5EC] text-[#0F6A52] text-[13px] font-bold cursor-pointer transition"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#DCF5EC] hover:bg-[#CCFBF1] text-[#0F6A52] text-[13.5px] font-bold cursor-pointer transition"
             >
               <CalendarDays className="w-4 h-4 shrink-0" />
               <span>گزارش جلسات</span>
@@ -413,10 +541,10 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
             <button
               type="button"
               onClick={() => {
-                courseSelectRef.current?.focus();
+                setCourseMenuOpen(true);
                 onNotify?.('برای دریافت خروجی اکسل، ابتدا کلاس را انتخاب کنید.');
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#E8F8F2] hover:bg-[#DCF5EC] text-[#0F6A52] text-[13px] font-bold cursor-pointer transition"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#E8F8F2] hover:bg-[#DCF5EC] text-[#0F6A52] text-[13.5px] font-bold cursor-pointer transition"
             >
               <FileSpreadsheet className="w-4 h-4 shrink-0" />
               <span>خروجی اکسل</span>

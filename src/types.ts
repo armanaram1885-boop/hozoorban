@@ -1,7 +1,16 @@
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE';
 export type AbsenceType = 'NONE' | 'EXCUSED' | 'UNEXCUSED';
 export type SessionType = 'REGULAR' | 'CANCELLED' | 'MAKEUP';
-export type AppThemeId = 'emerald' | 'navy' | 'indigo' | 'plum' | 'amber' | 'gray' | 'dark';
+export type AppThemeId =
+  | 'emerald'
+  | 'blue'
+  | 'pink'
+  | 'navy'
+  | 'indigo'
+  | 'plum'
+  | 'amber'
+  | 'gray'
+  | 'dark';
 
 export interface Course {
   id: number;
