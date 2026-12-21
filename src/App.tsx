@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowLeftRight,
   BarChart2,
@@ -227,6 +228,7 @@ export function App() {
   const [studentPhone, setStudentPhone] = useState('');
   const [studentNote, setStudentNote] = useState('');
   const [studentTargetCourseId, setStudentTargetCourseId] = useState<number>(0);
+  const [studentFormError, setStudentFormError] = useState('');
   const [showExcelCoursePick, setShowExcelCoursePick] = useState(false);
 
   const [editStudentTarget, setEditStudentTarget] = useState<Student | null>(null);
@@ -235,6 +237,7 @@ export function App() {
   const [editStudentFirstName, setEditStudentFirstName] = useState('');
   const [editStudentPhone, setEditStudentPhone] = useState('');
   const [editStudentNote, setEditStudentNote] = useState('');
+  const [editStudentFormError, setEditStudentFormError] = useState('');
 
   const [message, setMessage] = useState('');
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
@@ -417,6 +420,7 @@ export function App() {
   };
 
   const openEditStudentDialog = (student: Student) => {
+    setEditStudentFormError('');
     setEditStudentTarget(student);
     setEditStudentNumber(student.studentNumber);
     if (student.lastName !== undefined || student.firstName !== undefined) {
@@ -1130,7 +1134,10 @@ export function App() {
                 setSessionType('REGULAR');
                 setShowSessionDialog(true);
               }}
-              onAddStudentClick={() => setShowStudentDialog(true)}
+              onAddStudentClick={() => {
+                setStudentFormError('');
+                setShowStudentDialog(true);
+              }}
               onImportExcelClick={() => excelInputRef.current?.click()}
               onDownloadExcelTemplate={() => void handleDownloadExcelTemplate()}
               onEditStudent={openEditStudentDialog}
@@ -1180,6 +1187,7 @@ export function App() {
                   return;
                 }
                 setStudentTargetCourseId(selectedCourse?.id ?? courses[0].id);
+                setStudentFormError('');
                 setShowStudentDialog(true);
               }}
               onImportExcel={() => {
@@ -1730,13 +1738,17 @@ export function App() {
         {/* Dialog: Add Student */}
         <ModalDialog
           open={showStudentDialog}
-          onClose={() => setShowStudentDialog(false)}
+          onClose={() => {
+            setStudentFormError('');
+            setShowStudentDialog(false);
+          }}
           title="افزودن دانشجو"
           actions={
             <>
               <button
                 type="button"
                 onClick={() => {
+                  setStudentFormError('');
                   setShowStudentDialog(false);
                   if (courses.length === 0) {
                     setMessage('ابتدا یک کلاس ایجاد کنید');
@@ -1757,7 +1769,10 @@ export function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setShowStudentDialog(false)}
+                onClick={() => {
+                  setStudentFormError('');
+                  setShowStudentDialog(false);
+                }}
                 className="px-4 py-2 rounded-xl text-[14px] font-medium text-gray-600 hover:bg-black/5 cursor-pointer"
               >
                 انصراف
@@ -1766,33 +1781,84 @@ export function App() {
                 type="button"
                 onClick={() => {
                   const targetId = selectedCourse?.id ?? studentTargetCourseId;
-                  if (!targetId) return;
+                  if (!targetId) {
+                    setStudentFormError('لطفاً ابتدا یک کلاس انتخاب کنید.');
+                    return;
+                  }
                   const number = normalizeDigits(studentNumber).replace(/\s+/g, '');
                   const last = normalizePersianText(studentLastName);
                   const first = normalizePersianText(studentFirstName);
                   const name = normalizePersianText(`${last} ${first}`);
                   const phone = normalizeDigits(studentPhone).replace(/\s+/g, '');
-                  if (number && name) {
-                    setDb((prev) =>
-                      addOrLinkStudentToCourse(prev, targetId, {
-                        studentNumber: number,
-                        firstName: first || undefined,
-                        lastName: last || undefined,
-                        fullName: name,
-                        phone,
-                        note: studentNote.trim() || undefined,
-                      }).state,
+
+                  if (!number) {
+                    setStudentFormError('کد دانشجو نمی‌تواند خالی باشد.');
+                    return;
+                  }
+                  if (!/^[0-9A-Za-z-]+$/.test(number)) {
+                    setStudentFormError('کد دانشجو فقط می‌تواند شامل عدد یا حروف انگلیسی باشد.');
+                    return;
+                  }
+                  if (!name) {
+                    setStudentFormError('لطفاً نام یا نام خانوادگی دانشجو را وارد کنید.');
+                    return;
+                  }
+                  if (phone && !/^[+0-9()-]{7,15}$/.test(phone)) {
+                    setStudentFormError('شماره تماس معتبر نیست (حداقل ۷ رقم وارد کنید).');
+                    return;
+                  }
+
+                  const existing = db.students.find(
+                    (s) => normalizeDigits(s.studentNumber).replace(/\s+/g, '') === number,
+                  );
+                  const targetCourseTitle =
+                    courses.find((c) => c.id === targetId)?.title ?? 'این کلاس';
+
+                  if (existing) {
+                    const alreadyInTarget = db.courseStudents.some(
+                      (cs) => cs.courseId === targetId && cs.studentId === existing.id,
                     );
-                    setStudentNumber('');
-                    setStudentFirstName('');
-                    setStudentLastName('');
-                    setStudentPhone('');
-                    setStudentNote('');
-                    setShowStudentDialog(false);
-                    if (page === 'course' && activeSessionId !== null && selectedCourse?.id === targetId) {
-                      setAttendanceDirty(true);
-                      setMessage('دانشجو اضافه شد؛ اطلاعات حضور و غیاب قبلی حفظ شد.');
+                    if (alreadyInTarget) {
+                      setStudentFormError(
+                        `کد دانشجو «${toPersianDigits(number)}» قبلاً در کلاس «${targetCourseTitle}» برای «${existing.fullName}» ثبت شده است.`,
+                      );
+                      return;
                     }
+                    const existingNormName = normalizePersianText(existing.fullName).toLowerCase();
+                    if (existingNormName !== name.toLowerCase()) {
+                      setStudentFormError(
+                        `کد دانشجو «${toPersianDigits(number)}» قبلاً برای «${existing.fullName}» ثبت شده است. اگر قصد افزودن همین دانشجو به این کلاس را دارید، نام را مطابق نام قبلی وارد کنید یا کد را اصلاح نمایید.`,
+                      );
+                      return;
+                    }
+                  }
+
+                  setStudentFormError('');
+                  setDb((prev) =>
+                    addOrLinkStudentToCourse(prev, targetId, {
+                      studentNumber: number,
+                      firstName: first || undefined,
+                      lastName: last || undefined,
+                      fullName: name,
+                      phone,
+                      note: studentNote.trim() || undefined,
+                    }).state,
+                  );
+                  setStudentNumber('');
+                  setStudentFirstName('');
+                  setStudentLastName('');
+                  setStudentPhone('');
+                  setStudentNote('');
+                  setShowStudentDialog(false);
+                  if (page === 'course' && activeSessionId !== null && selectedCourse?.id === targetId) {
+                    setAttendanceDirty(true);
+                    setMessage('دانشجو اضافه شد؛ اطلاعات حضور و غیاب قبلی حفظ شد.');
+                  } else if (existing) {
+                    setMessage(
+                      `دانشجو «${existing.fullName}» (موجود در کلاس‌های دیگر) به کلاس «${targetCourseTitle}» اضافه شد.`,
+                    );
+                  } else {
+                    setMessage(`دانشجو «${name}» به کلاس «${targetCourseTitle}» اضافه شد.`);
                   }
                 }}
                 className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#1E7E52] hover:bg-[#DFF3EA] cursor-pointer"
@@ -1803,10 +1869,19 @@ export function App() {
           }
         >
           <div className="flex flex-col gap-2.5">
+            {studentFormError && (
+              <div className="rounded-xl bg-[#FFF1F2] border border-[#FECDD3] px-3 py-2.5 flex items-start gap-2 text-[12.5px] font-semibold text-[#BE123C] leading-relaxed">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{studentFormError}</span>
+              </div>
+            )}
             {!selectedCourse && courses.length > 0 && (
               <select
                 value={studentTargetCourseId || courses[0].id}
-                onChange={(e) => setStudentTargetCourseId(Number(e.target.value))}
+                onChange={(e) => {
+                  setStudentTargetCourseId(Number(e.target.value));
+                  if (studentFormError) setStudentFormError('');
+                }}
                 className="w-full px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-[14px] font-semibold focus:outline-none focus:border-[#2FA06A]"
               >
                 {courses.map((c) => (
@@ -1820,28 +1895,40 @@ export function App() {
               type="text"
               inputMode="numeric"
               value={studentNumber}
-              onChange={(e) => setStudentNumber(e.target.value)}
+              onChange={(e) => {
+                setStudentNumber(e.target.value);
+                if (studentFormError) setStudentFormError('');
+              }}
               placeholder="کد دانشجو"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
             <input
               type="text"
               value={studentLastName}
-              onChange={(e) => setStudentLastName(e.target.value)}
+              onChange={(e) => {
+                setStudentLastName(e.target.value);
+                if (studentFormError) setStudentFormError('');
+              }}
               placeholder="نام خانوادگی"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
             <input
               type="text"
               value={studentFirstName}
-              onChange={(e) => setStudentFirstName(e.target.value)}
+              onChange={(e) => {
+                setStudentFirstName(e.target.value);
+                if (studentFormError) setStudentFormError('');
+              }}
               placeholder="نام"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
             <input
               type="tel"
               value={studentPhone}
-              onChange={(e) => setStudentPhone(e.target.value)}
+              onChange={(e) => {
+                setStudentPhone(e.target.value);
+                if (studentFormError) setStudentFormError('');
+              }}
               placeholder="شماره تماس (اختیاری)"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
@@ -1858,13 +1945,19 @@ export function App() {
         {/* Dialog: Edit Student */}
         <ModalDialog
           open={editStudentTarget !== null}
-          onClose={() => setEditStudentTarget(null)}
+          onClose={() => {
+            setEditStudentFormError('');
+            setEditStudentTarget(null);
+          }}
           title="ویرایش مشخصات دانشجو"
           actions={
             <>
               <button
                 type="button"
-                onClick={() => setEditStudentTarget(null)}
+                onClick={() => {
+                  setEditStudentFormError('');
+                  setEditStudentTarget(null);
+                }}
                 className="px-4 py-2 rounded-xl text-[14px] font-medium text-gray-600 hover:bg-black/5 cursor-pointer"
               >
                 انصراف
@@ -1878,19 +1971,34 @@ export function App() {
                   const first = normalizePersianText(editStudentFirstName);
                   const name = normalizePersianText(`${last} ${first}`);
                   const phone = normalizeDigits(editStudentPhone).replace(/\s+/g, '');
-                  if (!number || !name) {
-                    setMessage('کد دانشجو و نام و نام خانوادگی نمی‌توانند خالی باشند.');
+                  if (!number) {
+                    setEditStudentFormError('کد دانشجو نمی‌تواند خالی باشد.');
+                    return;
+                  }
+                  if (!/^[0-9A-Za-z-]+$/.test(number)) {
+                    setEditStudentFormError('کد دانشجو فقط می‌تواند شامل عدد یا حروف انگلیسی باشد.');
+                    return;
+                  }
+                  if (!name) {
+                    setEditStudentFormError('لطفاً نام یا نام خانوادگی دانشجو را وارد کنید.');
+                    return;
+                  }
+                  if (phone && !/^[+0-9()-]{7,15}$/.test(phone)) {
+                    setEditStudentFormError('شماره تماس معتبر نیست (حداقل ۷ رقم وارد کنید).');
                     return;
                   }
                   const duplicate = db.students.find(
-                    (s) => s.id !== editStudentTarget.id && s.studentNumber === number,
+                    (s) =>
+                      s.id !== editStudentTarget.id &&
+                      normalizeDigits(s.studentNumber).replace(/\s+/g, '') === number,
                   );
                   if (duplicate) {
-                    setMessage(
-                      `کد دانشجو «${number}» قبلاً برای «${duplicate.fullName}» ثبت شده است.`,
+                    setEditStudentFormError(
+                      `کد دانشجو «${toPersianDigits(number)}» قبلاً برای «${duplicate.fullName}» ثبت شده است.`,
                     );
                     return;
                   }
+                  setEditStudentFormError('');
                   setDb((prev) =>
                     updateStudentInState(prev, {
                       ...editStudentTarget,
@@ -1913,11 +2021,20 @@ export function App() {
           }
         >
           <div className="flex flex-col gap-2.5">
+            {editStudentFormError && (
+              <div className="rounded-xl bg-[#FFF1F2] border border-[#FECDD3] px-3 py-2.5 flex items-start gap-2 text-[12.5px] font-semibold text-[#BE123C] leading-relaxed">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{editStudentFormError}</span>
+              </div>
+            )}
             <input
               type="text"
               inputMode="numeric"
               value={editStudentNumber}
-              onChange={(e) => setEditStudentNumber(e.target.value)}
+              onChange={(e) => {
+                setEditStudentNumber(e.target.value);
+                if (editStudentFormError) setEditStudentFormError('');
+              }}
               placeholder="کد دانشجو"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
@@ -1939,21 +2056,30 @@ export function App() {
             <input
               type="text"
               value={editStudentLastName}
-              onChange={(e) => setEditStudentLastName(e.target.value)}
+              onChange={(e) => {
+                setEditStudentLastName(e.target.value);
+                if (editStudentFormError) setEditStudentFormError('');
+              }}
               placeholder="نام خانوادگی"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
             <input
               type="text"
               value={editStudentFirstName}
-              onChange={(e) => setEditStudentFirstName(e.target.value)}
+              onChange={(e) => {
+                setEditStudentFirstName(e.target.value);
+                if (editStudentFormError) setEditStudentFormError('');
+              }}
               placeholder="نام"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
             <input
               type="tel"
               value={editStudentPhone}
-              onChange={(e) => setEditStudentPhone(e.target.value)}
+              onChange={(e) => {
+                setEditStudentPhone(e.target.value);
+                if (editStudentFormError) setEditStudentFormError('');
+              }}
               placeholder="شماره تماس (اختیاری)"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />

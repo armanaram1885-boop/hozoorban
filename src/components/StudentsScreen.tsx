@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Award,
@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Course, Student, StudentReport } from '../types';
 import {
+  formatCourseSchedule,
   formatCourseWithSchedule,
   normalizeDigits,
   normalizePersianText,
@@ -59,6 +60,8 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [removeTarget, setRemoveTarget] = useState<Student | null>(null);
+  const [courseMenuOpen, setCourseMenuOpen] = useState(false);
+  const coursePickerRef = useRef<HTMLDivElement>(null);
 
   const selectedCourseObj = useMemo(
     () => courses.find((c) => c.id === selectedCourseId) ?? null,
@@ -72,15 +75,40 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
         : 0;
 
   useEffect(() => {
+    if (!courseMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
+      if (coursePickerRef.current && !coursePickerRef.current.contains(e.target as Node)) {
+        setCourseMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setCourseMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [courseMenuOpen]);
+
+  useEffect(() => {
     const onCloseModal = (e: Event) => {
       if (removeTarget) {
         e.preventDefault();
         setRemoveTarget(null);
+      } else if (courseMenuOpen) {
+        e.preventDefault();
+        setCourseMenuOpen(false);
       }
     };
     window.addEventListener('hozorban-close-modal', onCloseModal);
     return () => window.removeEventListener('hozorban-close-modal', onCloseModal);
-  }, [removeTarget]);
+  }, [removeTarget, courseMenuOpen]);
 
   const reportByStudentId = useMemo(() => {
     const map = new Map<number, StudentReport>();
@@ -106,23 +134,170 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
 
   return (
     <div className="flex flex-col flex-1 px-4 pt-2 pb-28 gap-3">
-      {/* Standalone Mint Class Dropdown Pill */}
-      <div className="relative w-full h-[50px] rounded-full bg-[#DCF5EC] px-4 flex items-center gap-2.5 shadow-[0_2px_10px_rgba(15,118,110,0.08)]">
-        <GraduationCap className="w-5 h-5 text-[#0F6A52] shrink-0" />
-        <span className="text-[14px] font-semibold text-[#0F172A] shrink-0">کلاس:</span>
-        <select
-          value={selectedCourseId}
-          onChange={(e) => onSelectCourse(Number(e.target.value))}
-          className="flex-1 min-w-0 appearance-none bg-transparent text-[14.5px] font-extrabold text-[#0F172A] focus:outline-none cursor-pointer pl-7"
+      {/* Custom Theme-Aware Graphical Class Dropdown (matches ReportsScreen) */}
+      <div ref={coursePickerRef} className="relative z-30 w-full">
+        <button
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded={courseMenuOpen}
+          onClick={() => setCourseMenuOpen((open) => !open)}
+          className={`w-full min-h-[50px] rounded-full px-4 py-2 flex items-center justify-between gap-2.5 text-right transition cursor-pointer shadow-[0_2px_10px_rgba(15,118,110,0.08)] border ${
+            courseMenuOpen
+              ? 'bg-[#E8F8F2] border-[#0F766E] shadow-[0_0_0_3px_rgba(15,118,110,0.08)]'
+              : 'bg-[#DCF5EC] border-transparent hover:border-[#0F766E]/45'
+          }`}
         >
-          <option value={0}>همه‌ی کلاس‌ها ({toPersianDigits(courses.length)} کلاس)</option>
-          {courses.map((c) => (
-            <option key={c.id} value={c.id}>
-              {formatCourseWithSchedule(c)}
-            </option>
-          ))}
-        </select>
-        <ChevronDown className="w-4.5 h-4.5 text-[#0F172A] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <GraduationCap className="w-5 h-5 text-[#0F6A52] shrink-0" />
+            <span className="text-[14px] font-semibold text-[#0F172A] shrink-0">کلاس:</span>
+            {selectedCourseObj ? (
+              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                <span className="text-[14.5px] font-extrabold text-[#0F172A] truncate">
+                  {selectedCourseObj.title}
+                </span>
+                {formatCourseSchedule(selectedCourseObj) && (
+                  <span className="hidden xs:inline-flex sm:inline-flex px-2 py-0.5 rounded-lg bg-white/75 text-[#0F6A52] text-[11px] font-semibold whitespace-nowrap shrink-0 tabular-nums">
+                    {formatCourseSchedule(selectedCourseObj)}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <span className="text-[14.5px] font-extrabold text-[#0F172A] truncate">
+                همه‌ی کلاس‌ها ({toPersianDigits(courses.length)} کلاس)
+              </span>
+            )}
+          </div>
+          <ChevronDown
+            className={`w-4.5 h-4.5 text-[#0F172A] shrink-0 transition-transform duration-200 ${
+              courseMenuOpen ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        {courseMenuOpen && (
+          <div
+            role="listbox"
+            aria-label="فهرست کلاس‌ها"
+            className="absolute left-0 right-0 top-[calc(100%+8px)] z-40 rounded-[20px] bg-white border border-slate-100 shadow-[0_14px_34px_rgba(15,23,42,0.16)] p-2 flex flex-col gap-1 max-h-[320px] overflow-y-auto"
+          >
+            {/* Option: All Classes */}
+            <button
+              type="button"
+              role="option"
+              aria-selected={selectedCourseId === 0}
+              onClick={() => {
+                onSelectCourse(0);
+                setCourseMenuOpen(false);
+              }}
+              style={
+                selectedCourseId === 0
+                  ? {
+                      background:
+                        'linear-gradient(135deg, var(--hb-primary) 0%, var(--hb-primary-dark) 100%)',
+                    }
+                  : undefined
+              }
+              className={`w-full rounded-[15px] px-3.5 py-3 flex items-center gap-2.5 text-right transition cursor-pointer ${
+                selectedCourseId === 0
+                  ? 'text-white shadow-[0_6px_16px_rgba(15,23,42,0.16)]'
+                  : 'bg-white text-[#0F172A] hover:bg-[#F0FDFA]'
+              }`}
+            >
+              {selectedCourseId === 0 ? (
+                <span className="w-6 h-6 rounded-full bg-white flex items-center justify-center shrink-0 shadow-xs">
+                  <Check className="w-3.5 h-3.5 text-[#0F6A52]" strokeWidth={3.2} />
+                </span>
+              ) : (
+                <span className="w-6 h-6 rounded-full border-2 border-slate-300 shrink-0" />
+              )}
+              <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
+                <span
+                  className={`text-[15px] font-extrabold truncate ${
+                    selectedCourseId === 0 ? 'text-white' : 'text-[#0F172A]'
+                  }`}
+                >
+                  همه‌ی کلاس‌ها
+                </span>
+                <span
+                  className={`px-2.5 py-0.5 rounded-lg text-[12px] font-semibold whitespace-nowrap shrink-0 tabular-nums ${
+                    selectedCourseId === 0
+                      ? 'bg-white/20 text-white border border-white/25'
+                      : 'bg-[#E8F8F2] text-[#0F6A52]'
+                  }`}
+                >
+                  {toPersianDigits(courses.length)} کلاس
+                </span>
+              </div>
+            </button>
+
+            {courses.map((c, idx) => {
+              const isSelected = selectedCourseId === c.id;
+              const schedule = formatCourseSchedule(c);
+              const prevSelected =
+                idx === 0 ? selectedCourseId === 0 : selectedCourseId === courses[idx - 1].id;
+              const showDivider = !isSelected && !prevSelected;
+
+              return (
+                <React.Fragment key={c.id}>
+                  {showDivider && (
+                    <div className="mx-3 border-t border-slate-100" aria-hidden="true" />
+                  )}
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => {
+                      onSelectCourse(c.id);
+                      setCourseMenuOpen(false);
+                    }}
+                    style={
+                      isSelected
+                        ? {
+                            background:
+                              'linear-gradient(135deg, var(--hb-primary) 0%, var(--hb-primary-dark) 100%)',
+                          }
+                        : undefined
+                    }
+                    className={`w-full rounded-[15px] px-3.5 py-3 flex items-center gap-2.5 text-right transition cursor-pointer ${
+                      isSelected
+                        ? 'text-white shadow-[0_6px_16px_rgba(15,23,42,0.16)]'
+                        : 'bg-white text-[#0F172A] hover:bg-[#F0FDFA]'
+                    }`}
+                  >
+                    {isSelected ? (
+                      <span className="w-6 h-6 rounded-full bg-white flex items-center justify-center shrink-0 shadow-xs">
+                        <Check className="w-3.5 h-3.5 text-[#0F6A52]" strokeWidth={3.2} />
+                      </span>
+                    ) : (
+                      <span className="w-6 h-6 rounded-full border-2 border-slate-300 shrink-0" />
+                    )}
+
+                    <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
+                      <span
+                        className={`text-[15px] font-extrabold truncate ${
+                          isSelected ? 'text-white' : 'text-[#0F172A]'
+                        }`}
+                      >
+                        {c.title}
+                      </span>
+                      {schedule && (
+                        <span
+                          className={`px-2.5 py-0.5 rounded-lg text-[12px] font-semibold whitespace-nowrap shrink-0 tabular-nums ${
+                            isSelected
+                              ? 'bg-white/20 text-white border border-white/25'
+                              : 'bg-[#E8F8F2] text-[#0F6A52]'
+                          }`}
+                        >
+                          {schedule}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Standalone White Search Bar */}
