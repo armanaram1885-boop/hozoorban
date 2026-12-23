@@ -86,6 +86,7 @@ export interface AppSettings {
   biometricEnabled?: boolean;
   biometricCredentialId?: string;
   theme?: AppThemeId;
+  activeTerm?: string;
 }
 
 export interface BackupPayload extends HozorbanDatabaseState {

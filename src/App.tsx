@@ -15,6 +15,7 @@ import {
   Fingerprint,
   FolderDown,
   FolderOpen,
+  GraduationCap,
   Home,
   Info,
   Lock,
@@ -98,6 +99,7 @@ import { ModalDialog } from './components/CommonUI';
 import { DateField, JalaliDatePickerDialog } from './components/JalaliDatePicker';
 import {
   SchedulePickerField,
+  TermPickerDialog,
   TimePickerDialog,
   WeekdayPickerDialog,
 } from './components/SchedulePickers';
@@ -136,7 +138,47 @@ export function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  const courses = useMemo(() => getCoursesSorted(db), [db]);
+  const normalizeTermKey = (value: string | undefined | null): string =>
+    normalizeDigits(normalizePersianText(value ?? '')).trim();
+
+  const allCourses = useMemo(() => getCoursesSorted(db), [db]);
+
+  const availableTerms = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of allCourses) {
+      const raw = c.term?.trim();
+      if (!raw) continue;
+      const key = normalizeTermKey(raw);
+      if (key && !map.has(key)) {
+        map.set(key, toPersianDigits(normalizePersianText(raw)));
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.localeCompare(a, 'fa'));
+  }, [allCourses]);
+
+  const activeTermKey = normalizeTermKey(settings.activeTerm);
+
+  const courses = useMemo(() => {
+    if (!activeTermKey) return allCourses;
+    return allCourses.filter((c) => normalizeTermKey(c.term) === activeTermKey);
+  }, [allCourses, activeTermKey]);
+
+  const visibleCourseIds = useMemo(() => new Set(courses.map((c) => c.id)), [courses]);
+
+  const termCourseStudents = useMemo(() => {
+    if (!activeTermKey) return db.courseStudents;
+    return db.courseStudents.filter((ref) => visibleCourseIds.has(ref.courseId));
+  }, [db.courseStudents, activeTermKey, visibleCourseIds]);
+
+  const termSessions = useMemo(() => {
+    if (!activeTermKey) return db.sessions;
+    return db.sessions.filter((s) => visibleCourseIds.has(s.courseId));
+  }, [db.sessions, activeTermKey, visibleCourseIds]);
+
+  const termStudentCount = useMemo(() => {
+    if (!activeTermKey) return db.students.length;
+    return new Set(termCourseStudents.map((ref) => ref.studentId)).size;
+  }, [activeTermKey, db.students.length, termCourseStudents]);
 
   const upcomingClass = useMemo(() => {
     return getUpcomingClassToday(courses, new Date(nowTick), settings.reminderMinutesBefore);
@@ -150,20 +192,20 @@ export function App() {
 
   const studentCounts = useMemo(() => {
     const map: Record<number, number> = {};
-    for (const ref of db.courseStudents) {
+    for (const ref of termCourseStudents) {
       map[ref.courseId] = (map[ref.courseId] ?? 0) + 1;
     }
     return map;
-  }, [db.courseStudents]);
+  }, [termCourseStudents]);
 
   const sessionCounts = useMemo(() => {
     const map: Record<number, number> = {};
-    for (const s of db.sessions) {
+    for (const s of termSessions) {
       if (s.sessionType === 'CANCELLED') continue;
       map[s.courseId] = (map[s.courseId] ?? 0) + 1;
     }
     return map;
-  }, [db.sessions]);
+  }, [termSessions]);
 
   const [page, setPage] = useState<Page>('home');
   const [navOrigin, setNavOrigin] = useState<'home' | 'course'>('home');
@@ -197,7 +239,7 @@ export function App() {
   const [showAboutDialog, setShowAboutDialog] = useState(false);
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
   const [settingsSection, setSettingsSection] = useState<
-    'menu' | 'appearance' | 'reminder' | 'security' | 'backup'
+    'menu' | 'term' | 'appearance' | 'reminder' | 'security' | 'backup'
   >('menu');
   const [pinInput, setPinInput] = useState('');
   const [pinConfirm, setPinConfirm] = useState('');
@@ -209,6 +251,8 @@ export function App() {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showWeekdayPicker, setShowWeekdayPicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
+  const [showTermPicker, setShowTermPicker] = useState(false);
+  const [showSettingsTermPicker, setShowSettingsTermPicker] = useState(false);
 
   const [courseName, setCourseName] = useState('');
   const [courseDescription, setCourseDescription] = useState('');
@@ -290,25 +334,38 @@ export function App() {
   const activeCourseForEdit =
     courseModalTarget ?? (page === 'reports' ? reportsCourse : selectedCourse);
 
-  const allStudentsSorted = useMemo(
-    () => [...db.students].sort((a, b) => a.fullName.localeCompare(b.fullName, 'fa')),
-    [db.students],
-  );
+  const allStudentsSorted = useMemo(() => {
+    const list = !activeTermKey
+      ? [...db.students]
+      : (() => {
+          const allowedIds = new Set(termCourseStudents.map((ref) => ref.studentId));
+          return db.students.filter((s) => allowedIds.has(s.id));
+        })();
+    return list.sort((a, b) => a.fullName.localeCompare(b.fullName, 'fa'));
+  }, [db.students, activeTermKey, termCourseStudents]);
 
-  const allReports = useMemo(() => getReportsForAllCourses(db), [db]);
+  const allReports = useMemo(() => {
+    if (!activeTermKey) return getReportsForAllCourses(db);
+    return getReportsForAllCourses({
+      ...db,
+      courses,
+      courseStudents: termCourseStudents,
+      sessions: termSessions,
+    });
+  }, [db, activeTermKey, courses, termCourseStudents, termSessions]);
 
   const studentCoursesMap = useMemo(() => {
     const courseLabelById = new Map<number, string>();
-    db.courses.forEach((c) => courseLabelById.set(c.id, formatCourseWithSchedule(c)));
+    courses.forEach((c) => courseLabelById.set(c.id, formatCourseWithSchedule(c)));
     const map: Record<number, string[]> = {};
-    for (const ref of db.courseStudents) {
+    for (const ref of termCourseStudents) {
       const label = courseLabelById.get(ref.courseId);
       if (!label) continue;
       if (!map[ref.studentId]) map[ref.studentId] = [];
       map[ref.studentId].push(label);
     }
     return map;
-  }, [db.courses, db.courseStudents]);
+  }, [courses, termCourseStudents]);
 
   const detailStudent = useMemo(
     () => db.students.find((s) => s.id === detailStudentId) ?? null,
@@ -444,6 +501,8 @@ export function App() {
     showDatePicker ||
     showWeekdayPicker ||
     showTimePicker ||
+    showTermPicker ||
+    showSettingsTermPicker ||
     message.trim().length > 0 ||
     pendingAction !== null ||
     editStudentTarget !== null ||
@@ -472,6 +531,14 @@ export function App() {
     }
     if (showTimePicker) {
       setShowTimePicker(false);
+      return;
+    }
+    if (showTermPicker) {
+      setShowTermPicker(false);
+      return;
+    }
+    if (showSettingsTermPicker) {
+      setShowSettingsTermPicker(false);
       return;
     }
     if (message.trim().length > 0) {
@@ -610,6 +677,10 @@ export function App() {
     try {
       const rows = await readStudentRowsFromFile(file);
       const { parsed, skipped } = parseStudentRows(rows);
+      if (parsed.length === 0) {
+        setMessage('هیچ دانشجویی در فایل پیدا نشد. ساختار فایل اکسل یا RTF را بررسی کنید.');
+        return;
+      }
       let added = 0;
       let existing = 0;
 
@@ -799,7 +870,7 @@ export function App() {
         <input
           ref={excelInputRef}
           type="file"
-          accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,*/*"
+          accept=".xlsx,.xls,.csv,.rtf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/rtf,text/rtf,*/*"
           className="hidden"
           onChange={handleExcelFile}
         />
@@ -1072,17 +1143,18 @@ export function App() {
           {page === 'home' && (
             <HomeScreen
               courses={courses}
-              totalStudentsCount={db.students.length}
+              totalStudentsCount={termStudentCount}
               studentCounts={studentCounts}
               sessionCounts={sessionCounts}
               upcomingClass={upcomingClass}
               theme={settings.theme ?? 'emerald'}
+              activeTerm={settings.activeTerm}
               onAdd={() => {
                 setCourseName('');
                 setCourseDescription('');
                 setCourseWeekday('');
                 setCourseTime('');
-                setCourseTerm('');
+                setCourseTerm(settings.activeTerm ?? '');
                 setCourseMaxAbsences('3');
                 setShowCourseDialog(true);
               }}
@@ -1381,6 +1453,7 @@ export function App() {
             setShowCourseDialog(false);
             setShowWeekdayPicker(false);
             setShowTimePicker(false);
+            setShowTermPicker(false);
           }}
           title="کلاس جدید"
           actions={
@@ -1391,6 +1464,7 @@ export function App() {
                   setShowCourseDialog(false);
                   setShowWeekdayPicker(false);
                   setShowTimePicker(false);
+                  setShowTermPicker(false);
                 }}
                 className="px-4 py-2 rounded-xl text-[14px] font-medium text-gray-600 hover:bg-black/5 cursor-pointer"
               >
@@ -1425,6 +1499,7 @@ export function App() {
                   setCourseMaxAbsences('3');
                   setShowWeekdayPicker(false);
                   setShowTimePicker(false);
+                  setShowTermPicker(false);
                   setShowCourseDialog(false);
                 }}
                 className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#1E7E52] hover:bg-[#DFF3EA] cursor-pointer"
@@ -1442,12 +1517,11 @@ export function App() {
               placeholder="نام کلاس"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
-            <input
-              type="text"
+            <SchedulePickerField
+              icon="term"
               value={courseTerm}
-              onChange={(e) => setCourseTerm(e.target.value)}
-              placeholder="ترم تحصیلی (اختیاری — مثلاً پاییز ۱۴۰۵)"
-              className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
+              placeholder="ترم تحصیلی (اختیاری — انتخاب نیمسال و سال)"
+              onClick={() => setShowTermPicker(true)}
             />
             <input
               type="text"
@@ -1489,6 +1563,7 @@ export function App() {
             setShowEditCourseDialog(false);
             setShowWeekdayPicker(false);
             setShowTimePicker(false);
+            setShowTermPicker(false);
             setCourseModalTarget(null);
           }}
           title="ویرایش کلاس"
@@ -1500,6 +1575,7 @@ export function App() {
                   setShowEditCourseDialog(false);
                   setShowWeekdayPicker(false);
                   setShowTimePicker(false);
+                  setShowTermPicker(false);
                   setShowDeleteCourse(true);
                 }}
                 className="px-3 py-2 rounded-xl text-[14px] font-medium text-[#C23B58] hover:bg-[#FCE4EC] cursor-pointer mr-auto flex items-center gap-1"
@@ -1513,6 +1589,7 @@ export function App() {
                   setShowEditCourseDialog(false);
                   setShowWeekdayPicker(false);
                   setShowTimePicker(false);
+                  setShowTermPicker(false);
                   setCourseModalTarget(null);
                 }}
                 className="px-4 py-2 rounded-xl text-[14px] font-medium text-gray-600 hover:bg-black/5 cursor-pointer"
@@ -1538,6 +1615,7 @@ export function App() {
                   );
                   setShowWeekdayPicker(false);
                   setShowTimePicker(false);
+                  setShowTermPicker(false);
                   setShowEditCourseDialog(false);
                   setCourseModalTarget(null);
                 }}
@@ -1556,12 +1634,11 @@ export function App() {
               placeholder="نام کلاس"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
-            <input
-              type="text"
+            <SchedulePickerField
+              icon="term"
               value={courseTerm}
-              onChange={(e) => setCourseTerm(e.target.value)}
-              placeholder="ترم تحصیلی (مثلاً پاییز ۱۴۰۵)"
-              className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
+              placeholder="ترم تحصیلی (انتخاب نیمسال و سال)"
+              onClick={() => setShowTermPicker(true)}
             />
             <input
               type="text"
@@ -1622,6 +1699,31 @@ export function App() {
           initial={courseTime}
           onConfirm={(t) => setCourseTime(t)}
           onDismiss={() => setShowTimePicker(false)}
+        />
+
+        <TermPickerDialog
+          open={(showCourseDialog || showEditCourseDialog) && showTermPicker}
+          initial={courseTerm}
+          onConfirm={(t) => setCourseTerm(t)}
+          onDismiss={() => setShowTermPicker(false)}
+        />
+
+        <TermPickerDialog
+          open={showSettingsDialog && showSettingsTermPicker}
+          initial={settings.activeTerm ?? ''}
+          onConfirm={(t) => {
+            const clean = t.trim();
+            setSettings((prev) => ({ ...prev, activeTerm: clean || undefined }));
+            setSelectedCourseId(0);
+            setReportsCourseId(0);
+            setActiveSessionId(null);
+            setMessage(
+              clean
+                ? `نمایش اطلاعات به «${clean}» محدود شد.`
+                : 'نمایش همه‌ی نیمسال‌ها فعال شد.',
+            );
+          }}
+          onDismiss={() => setShowSettingsTermPicker(false)}
         />
 
         {/* Dialog: New Session */}
@@ -1765,7 +1867,7 @@ export function App() {
                 className="px-3 py-2 rounded-xl text-[13px] font-medium text-[#1E7E52] hover:bg-[#DFF3EA] cursor-pointer ml-auto flex items-center gap-1"
               >
                 <Upload className="w-4 h-4" />
-                <span>ورود از اکسل</span>
+                <span>اکسل / RTF</span>
               </button>
               <button
                 type="button"
@@ -2123,14 +2225,14 @@ export function App() {
                 }}
                 className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#1E7E52] hover:bg-[#DFF3EA] cursor-pointer"
               >
-                انتخاب فایل اکسل
+                انتخاب فایل (اکسل / RTF)
               </button>
             </>
           }
         >
           <div className="flex flex-col gap-2">
             <p className="text-[13.5px] text-gray-600">
-              دانشجویان فایل اکسل به کدام کلاس اضافه شوند؟
+              دانشجویان فایل (اکسل یا RTF) به کدام کلاس اضافه شوند؟
             </p>
             <select
               value={studentTargetCourseId || courses[0]?.id || ''}
@@ -2533,15 +2635,17 @@ export function App() {
             setSettingsSection('menu');
           }}
           title={
-            settingsSection === 'appearance'
-              ? 'تنظیمات ظاهری'
-              : settingsSection === 'reminder'
-                ? 'یادآور شروع کلاس'
-                : settingsSection === 'security'
-                  ? 'رمز عبور و امنیت'
-                  : settingsSection === 'backup'
-                    ? 'پشتیبان‌گیری و بازیابی'
-                    : 'تنظیمات'
+            settingsSection === 'term'
+              ? 'نیمسال تحصیلی'
+              : settingsSection === 'appearance'
+                ? 'تنظیمات ظاهری'
+                : settingsSection === 'reminder'
+                  ? 'یادآور شروع کلاس'
+                  : settingsSection === 'security'
+                    ? 'رمز عبور و امنیت'
+                    : settingsSection === 'backup'
+                      ? 'پشتیبان‌گیری و بازیابی'
+                      : 'تنظیمات'
           }
           actions={
             settingsSection !== 'menu' ? (
@@ -2568,6 +2672,27 @@ export function App() {
         >
           {settingsSection === 'menu' && (
             <div className="flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={() => setSettingsSection('term')}
+                className="w-full rounded-2xl bg-[#F8FAFC] hover:bg-[#F0FDFA] border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-right"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#DCF5EC] text-[#0F6A52] flex items-center justify-center shrink-0">
+                    <GraduationCap className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[14.5px] font-bold text-[#0F172A]">نیمسال تحصیلی</p>
+                    <p className="text-[12px] text-slate-500 truncate">
+                      {settings.activeTerm?.trim()
+                        ? `فعال: ${toPersianDigits(settings.activeTerm.trim())}`
+                        : 'نمایش همه‌ی نیمسال‌ها'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronLeft className="w-4.5 h-4.5 text-slate-400 shrink-0" />
+              </button>
+
               <button
                 type="button"
                 onClick={() => setSettingsSection('appearance')}
@@ -2648,6 +2773,79 @@ export function App() {
                   </div>
                 </div>
                 <ChevronLeft className="w-4.5 h-4.5 text-slate-400 shrink-0" />
+              </button>
+            </div>
+          )}
+
+          {settingsSection === 'term' && (
+            <div className="flex flex-col gap-2.5">
+              <p className="text-[13px] text-slate-500 leading-relaxed">
+                با انتخاب یک نیمسال، تمام کلاس‌ها، دانشجویان، جلسات و گزارش‌ها فقط برای همان نیمسال نمایش داده می‌شوند.
+              </p>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSettings((prev) => ({ ...prev, activeTerm: undefined }));
+                  setSelectedCourseId(0);
+                  setReportsCourseId(0);
+                  setActiveSessionId(null);
+                  setMessage('نمایش همه‌ی نیمسال‌ها فعال شد.');
+                }}
+                className={`w-full px-4 py-3 rounded-xl border flex items-center justify-between text-[14px] transition cursor-pointer ${
+                  !activeTermKey
+                    ? 'bg-[#DCF5EC] border-[#0F766E] text-[#0F6A52] font-bold'
+                    : 'bg-white border-slate-200 text-slate-700 font-medium hover:bg-slate-50'
+                }`}
+              >
+                <span>همه‌ی نیمسال‌ها</span>
+                {!activeTermKey && <Check className="w-4 h-4 text-[#0F6A52]" />}
+              </button>
+
+              {settings.activeTerm?.trim() &&
+                !availableTerms.some((t) => normalizeTermKey(t) === activeTermKey) && (
+                  <button
+                    type="button"
+                    onClick={() => setSettingsSection('term')}
+                    className="w-full px-4 py-3 rounded-xl border flex items-center justify-between text-[14px] bg-[#DCF5EC] border-[#0F766E] text-[#0F6A52] font-bold cursor-pointer"
+                  >
+                    <span>{toPersianDigits(settings.activeTerm.trim())}</span>
+                    <Check className="w-4 h-4 text-[#0F6A52]" />
+                  </button>
+                )}
+
+              {availableTerms.map((termLabel) => {
+                const isSelected = normalizeTermKey(termLabel) === activeTermKey;
+                return (
+                  <button
+                    key={termLabel}
+                    type="button"
+                    onClick={() => {
+                      setSettings((prev) => ({ ...prev, activeTerm: termLabel }));
+                      setSelectedCourseId(0);
+                      setReportsCourseId(0);
+                      setActiveSessionId(null);
+                      setMessage(`نمایش اطلاعات به «${termLabel}» محدود شد.`);
+                    }}
+                    className={`w-full px-4 py-3 rounded-xl border flex items-center justify-between text-[14px] transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#DCF5EC] border-[#0F766E] text-[#0F6A52] font-bold'
+                        : 'bg-white border-slate-200 text-slate-700 font-medium hover:bg-slate-50'
+                    }`}
+                  >
+                    <span>{termLabel}</span>
+                    {isSelected && <Check className="w-4 h-4 text-[#0F6A52]" />}
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => setShowSettingsTermPicker(true)}
+                className="mt-1 w-full px-4 py-2.5 rounded-xl border border-dashed border-[#0F766E]/60 bg-[#F0FDFA] hover:bg-[#DCF5EC] text-[#0F6A52] text-[13.5px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition"
+              >
+                <GraduationCap className="w-4 h-4 shrink-0" />
+                <span>انتخاب نیمسال از لیست (۱۴۰۵ تا ۱۴۱۵)</span>
               </button>
             </div>
           )}

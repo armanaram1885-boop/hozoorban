@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
 import { normalizeDigits, normalizePersianText } from './persian';
+import { isRtfFile, readStudentRowsFromRtf } from './rtfImport';
 
 export interface ParsedStudent {
   number: string;
@@ -244,10 +245,25 @@ function extractMappedStudents(
 
     let phone = normalizeDigits(resolve(row, cols.PHONE)).replace(/\s+/g, '');
 
-    // Ignore non-student footer/sub-header rows (e.g. "ملاحظات : ..." or "1 2 3 ... 14")
+    // Ignore non-student footer/sub-header/metadata rows (e.g. "ملاحظات : ...", "شماره گروه", or dates/times)
     if (number.length === 0 && name.length === 0) continue;
-    if (name.includes('ملاحظات') || name.includes('خودداری')) continue;
-    if (!/\d/.test(number)) continue;
+    if (
+      name.includes('ملاحظات') ||
+      name.includes('خودداری') ||
+      name.includes('نام درس') ||
+      name.includes('نام استاد') ||
+      name.includes('کد مشخصه') ||
+      name.includes('شماره گروه') ||
+      name.includes('تاریخ') ||
+      name.includes('ساعت') ||
+      name.includes('امتحان') ||
+      name.includes('تشکیل کلاس') ||
+      name.includes('نیمسال') ||
+      name.includes('لیست حضور')
+    ) {
+      continue;
+    }
+    if (!/\d/.test(number) || number.includes(':') || number.includes('/')) continue;
 
     if (name.length === 0 || /^\d+$/.test(name.replace(/\s+/g, ''))) {
       skipped++;
@@ -536,6 +552,9 @@ export async function readStudentRowsFromXlsx(file: File): Promise<string[][]> {
 }
 
 export async function readStudentRowsFromFile(file: File): Promise<string[][]> {
+  if (await isRtfFile(file)) {
+    return await readStudentRowsFromRtf(file);
+  }
   try {
     return await readStudentRowsFromXlsx(file);
   } catch {

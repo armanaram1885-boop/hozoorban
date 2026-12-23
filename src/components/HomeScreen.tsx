@@ -26,6 +26,7 @@ interface HomeScreenProps {
   sessionCounts: Record<number, number>;
   upcomingClass?: UpcomingClassInfo | null;
   theme?: AppThemeId;
+  activeTerm?: string;
   onAdd: () => void;
   onOpen: (course: Course) => void;
   onEdit: (course: Course) => void;
@@ -63,6 +64,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   sessionCounts,
   upcomingClass,
   theme = 'emerald',
+  activeTerm,
   onAdd,
   onOpen,
   onEdit,
@@ -84,7 +86,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const archivedCount = courses.filter((c) => !c.isActive).length;
   const activeCount = courses.filter((c) => c.isActive).length;
 
-  const showFilterBar = uniqueTerms.length > 0 || archivedCount > 0;
+  const showFilterBar = activeTerm
+    ? archivedCount > 0
+    : uniqueTerms.length > 0 || archivedCount > 0;
   const effectiveFilter =
     !showFilterBar ||
     (selectedFilter === 'ARCHIVE' && archivedCount === 0) ||
@@ -100,6 +104,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     if (effectiveFilter === 'ALL_ACTIVE') return c.isActive;
     return c.isActive && (c.term?.trim() ?? '') === effectiveFilter;
   });
+
+  const headerTermLabel = (() => {
+    if (activeTerm?.trim()) return toPersianDigits(activeTerm.trim());
+    if (
+      effectiveFilter !== 'ALL_ACTIVE' &&
+      effectiveFilter !== 'ARCHIVE'
+    ) {
+      return toPersianDigits(effectiveFilter);
+    }
+    if (uniqueTerms.length === 1) return toPersianDigits(uniqueTerms[0]);
+    return 'همه‌ی نیمسال‌ها';
+  })();
 
   const clearPressTimer = () => {
     if (pressTimerRef.current !== null) {
@@ -230,10 +246,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       )}
 
       {/* Section Heading */}
-      <div className="flex items-center justify-between px-0.5 pt-1">
-        <h3 className="text-[17px] font-extrabold text-[#0F172A]">کلاس‌های من</h3>
-        <span className="text-[12.5px] font-semibold text-slate-500 tabular-nums">
-          {toPersianDigits(visibleCourses.length)} کلاس
+      <div className="flex items-center justify-between px-0.5 pt-1 gap-2">
+        <h3 className="text-[17px] font-extrabold text-[#0F172A] shrink-0">کلاس‌های من</h3>
+        <span className="text-[12.5px] font-bold text-[#0F6A52] truncate">
+          {headerTermLabel}
         </span>
       </div>
 
@@ -251,20 +267,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           >
             همه فعال ({toPersianDigits(activeCount)})
           </button>
-          {uniqueTerms.map((term) => (
-            <button
-              key={term}
-              type="button"
-              onClick={() => setSelectedFilter(term)}
-              className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-bold shrink-0 whitespace-nowrap transition cursor-pointer ${
-                effectiveFilter === term
-                  ? 'bg-[#0F766E] text-white shadow-[0_3px_10px_rgba(15,118,110,0.22)]'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              {term}
-            </button>
-          ))}
+          {!activeTerm &&
+            uniqueTerms.map((term) => (
+              <button
+                key={term}
+                type="button"
+                onClick={() => setSelectedFilter(term)}
+                className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-bold shrink-0 whitespace-nowrap transition cursor-pointer ${
+                  effectiveFilter === term
+                    ? 'bg-[#0F766E] text-white shadow-[0_3px_10px_rgba(15,118,110,0.22)]'
+                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {term}
+              </button>
+            ))}
           {archivedCount > 0 && (
             <button
               type="button"
@@ -370,11 +387,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         {!course.isActive && (schedule || course.description.trim()) ? ' · آرشیو' : ''}
                       </span>
                     </p>
-                    {course.term?.trim() && (
-                      <span className="inline-flex self-start items-center px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10.5px] font-semibold">
-                        ترم {course.term}
-                      </span>
-                    )}
                   </div>
                 </div>
 

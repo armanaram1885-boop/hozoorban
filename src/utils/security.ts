@@ -32,6 +32,10 @@ export function loadAppSettings(): AppSettings {
           ? parsed.biometricCredentialId
           : undefined,
       theme: isValidThemeId(parsed.theme) ? parsed.theme : 'emerald',
+      activeTerm:
+        typeof parsed.activeTerm === 'string' && parsed.activeTerm.trim().length > 0
+          ? parsed.activeTerm.trim()
+          : undefined,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

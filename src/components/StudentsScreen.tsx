@@ -327,10 +327,10 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
         <button
           type="button"
           onClick={onImportExcel}
-          className="h-[44px] rounded-full bg-[#DCF5EC] hover:bg-[#CCFBF1] text-[#0F172A] font-bold text-[13.5px] flex items-center justify-center gap-2 transition cursor-pointer shadow-[0_2px_8px_rgba(15,118,110,0.07)]"
+          className="h-[44px] rounded-full bg-[#DCF5EC] hover:bg-[#CCFBF1] text-[#0F172A] font-bold text-[12.5px] flex items-center justify-center gap-1.5 transition cursor-pointer shadow-[0_2px_8px_rgba(15,118,110,0.07)] whitespace-nowrap px-2"
         >
           <Upload className="w-4 h-4 text-[#0F6A52] shrink-0" />
-          <span>افزودن از اکسل</span>
+          <span>ورود (اکسل / RTF)</span>
         </button>
         <button
           type="button"
@@ -352,7 +352,7 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
                 ? 'هنوز دانشجویی ثبت نشده است'
                 : `در کلاس «${selectedCourseTitle}» دانشجویی ثبت نشده است`
             }
-            subtitle="با دکمه‌ی «+ دانشجو جدید» یا «افزودن از اکسل» دانشجو اضافه کنید."
+            subtitle="با دکمه‌ی «+ دانشجو جدید» یا «ورود (اکسل / RTF)» دانشجو اضافه کنید."
           />
         </div>
       ) : filteredStudents.length === 0 ? (

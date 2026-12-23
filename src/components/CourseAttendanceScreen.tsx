@@ -428,7 +428,7 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                 className="w-full h-[40px] inline-flex items-center justify-center gap-1.5 px-4 rounded-full bg-[#0F766E] hover:bg-[#115E59] text-white text-[13px] font-bold shadow-[0_4px_12px_rgba(15,118,110,0.2)] cursor-pointer transition"
               >
                 <Upload className="w-4 h-4 shrink-0" />
-                <span>ورود دانشجویان از اکسل</span>
+                <span>ورود دانشجویان (اکسل / RTF)</span>
               </button>
               <button
                 type="button"
@@ -619,7 +619,7 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
               className="h-[38px] px-2.5 rounded-[11px] bg-white border border-slate-200 text-[#0F172A] text-[12px] font-semibold inline-flex items-center gap-1 shrink-0 whitespace-nowrap hover:bg-[#F0FDFA] hover:border-[#99F6E4] cursor-pointer transition"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
-              <span>ورود از اکسل</span>
+              <span>اکسل / RTF</span>
             </button>
 
             <button
