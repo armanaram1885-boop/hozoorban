@@ -5,6 +5,7 @@ import {
   ArrowUpDown,
   Award,
   Calendar,
+  CalendarDays,
   Check,
   CheckCircle2,
   Download,
@@ -18,6 +19,7 @@ import {
   Trash2,
   Upload,
   UserCheck,
+  Users,
 } from 'lucide-react';
 import {
   AbsenceType,
@@ -319,19 +321,19 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
   const isMakeupSession = activeSession?.sessionType === 'MAKEUP';
 
   return (
-    <div className="flex flex-col flex-1 px-4 pt-3 pb-28 gap-3.5">
+    <div className={`flex flex-col flex-1 px-4 pt-3 gap-3 ${!activeSession ? 'pb-36' : 'pb-28'}`}>
       {/* Top Horizontal Sessions Strip: + جلسه جدید alongside date chips */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
         <button
           type="button"
           onClick={onNewSessionClick}
-          className={`h-[46px] px-4 rounded-[16px] shrink-0 font-bold text-[13.5px] flex items-center gap-1.5 transition cursor-pointer ${
+          className={`h-[48px] px-4.5 rounded-[20px] shrink-0 font-bold text-[14px] flex items-center gap-1.5 transition cursor-pointer ${
             course.isActive
-              ? 'bg-[#0F766E] hover:bg-[#115E59] text-white shadow-[0_4px_12px_rgba(15,118,110,0.24)]'
+              ? 'bg-[#0F766E] hover:bg-[#115E59] text-white shadow-[0_6px_14px_rgba(15,118,110,0.24)]'
               : 'bg-slate-200 text-slate-500'
           }`}
         >
-          <Plus className="w-4 h-4" strokeWidth={2.4} />
+          <Plus className="w-4.5 h-4.5" strokeWidth={2.4} />
           <span>جلسه جدید</span>
         </button>
 
@@ -339,7 +341,7 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
           <button
             type="button"
             onClick={() => onSelectSession(0)}
-            className="h-[46px] px-4 rounded-[16px] bg-[#DCF5EC] border-2 border-[#0F766E] text-[#0F6A52] text-[13.5px] font-bold flex items-center justify-center shrink-0 whitespace-nowrap cursor-pointer"
+            className="h-[48px] px-4 rounded-[20px] bg-[#DCF5EC] border-2 border-[#0F766E] text-[#0F6A52] text-[13.5px] font-bold flex items-center justify-center shrink-0 whitespace-nowrap cursor-pointer"
           >
             {persianDayMonth(activeSession.dateMillis).day}{' '}
             {persianDayMonth(activeSession.dateMillis).month}
@@ -356,14 +358,14 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
               key={session.id}
               type="button"
               onClick={() => onSelectSession(session.id)}
-              className={`h-[46px] px-3.5 rounded-[16px] text-[13.5px] font-bold flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap transition cursor-pointer ${
+              className={`h-[48px] px-4 rounded-[20px] text-[13.5px] font-bold flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap transition cursor-pointer ${
                 isSelected
                   ? isCancel
                     ? 'bg-slate-200 border-2 border-slate-500 text-slate-700'
                     : 'bg-[#DCF5EC] border-2 border-[#0F766E] text-[#0F6A52]'
                   : isCancel
                     ? 'bg-slate-100 border border-slate-200 text-slate-500 line-through'
-                    : 'bg-white border border-slate-100 text-[#0F172A] shadow-[0_2px_10px_rgba(15,23,42,0.05)] hover:border-slate-200'
+                    : 'bg-white border border-slate-100 text-[#0F172A] shadow-[0_3px_12px_rgba(15,23,42,0.06)] hover:border-[#D4EFE4]'
               }`}
             >
               <span>
@@ -393,107 +395,37 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
       {/* Inside Class Empty State (no session selected) */}
       {!activeSession ? (
         <div className="flex flex-col gap-3">
-          {/* Course summary count pills */}
+          {/* Course summary count pills matching screenshot */}
           <div className="flex items-center gap-2 pt-0.5">
-            <span className="px-3.5 py-1 rounded-full bg-[#E8F0FE] text-[#1E3A8A] text-[12.5px] font-bold tabular-nums">
-              {toPersianDigits(sessions.length)} جلسه
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#DCF5EC] text-[#0F6A52] text-[12.5px] font-bold tabular-nums shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+              <CalendarDays className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
+              <span>{toPersianDigits(sessions.length)} جلسه</span>
             </span>
-            <span className="px-3.5 py-1 rounded-full bg-[#DCF5EC] text-[#0F6A52] text-[12.5px] font-bold tabular-nums">
-              {toPersianDigits(students.length)} دانشجو
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#E8F8F2] text-[#0F6A52] text-[12.5px] font-bold tabular-nums shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+              <Users className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
+              <span>{toPersianDigits(students.length)} دانشجو</span>
             </span>
           </div>
 
-          <div className="rounded-[24px] bg-white border border-slate-100 shadow-[0_4px_20px_rgba(15,23,42,0.06)] px-5 py-7 flex flex-col items-center text-center gap-5">
-            <p className="text-[16px] font-extrabold text-[#0F172A] leading-relaxed max-w-[290px]">
+          <div className="rounded-[26px] bg-white border border-slate-100 shadow-[0_8px_26px_rgba(15,23,42,0.06)] px-5 py-5 flex flex-col items-center text-center gap-3.5">
+            <p className="text-[15.5px] font-extrabold text-[#0F172A] leading-relaxed max-w-[280px]">
               {students.length === 0
                 ? 'هنوز دانشجویی در این کلاس ثبت نشده است. ابتدا دانشجویان را اضافه کنید.'
                 : 'ابتدا یک جلسه جدید تعریف یا جلسات قبلی را انتخاب نمایید.'}
             </p>
 
-          {/* Minimal emerald-themed vector illustration */}
-          <svg
-            viewBox="0 0 220 144"
-            className="w-[210px] h-[138px] select-none"
-            aria-hidden="true"
-          >
-            {/* Row 1: checked */}
-            <circle cx="28" cy="36" r="10.5" fill="#0F766E" />
-            <path
-              d="M23.5 36.2 l3.2 3.2 l6 -6.5"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+            {/* User-provided Hazrat Masoumeh University entrance & attendance illustration */}
+            <img
+              src="/assets/aistudio/image_753fa52a.png"
+              alt="دانشگاه حضرت معصومه"
+              className="w-full max-w-[276px] h-[138px] object-contain rounded-2xl select-none pointer-events-none"
             />
-            <rect x="48" y="29" width="60" height="6" rx="3" fill="#0F766E" />
-            <rect x="48" y="39" width="44" height="5" rx="2.5" fill="#99F6E4" />
 
-            {/* Row 2: checked */}
-            <circle cx="28" cy="72" r="10.5" fill="#0F766E" />
-            <path
-              d="M23.5 72.2 l3.2 3.2 l6 -6.5"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <rect x="48" y="65" width="60" height="6" rx="3" fill="#CBD5E1" />
-            <rect x="48" y="75" width="38" height="5" rx="2.5" fill="#E2E8F0" />
-
-            {/* Row 3: checked */}
-            <circle cx="28" cy="108" r="10.5" fill="#0F766E" />
-            <path
-              d="M23.5 108.2 l3.2 3.2 l6 -6.5"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <rect x="48" y="101" width="60" height="6" rx="3" fill="#0F766E" />
-            <rect x="48" y="111" width="48" height="5" rx="2.5" fill="#99F6E4" />
-
-            {/* Stylized teacher figure in sage-emerald */}
-            <path
-              d="M151 28 C148 18, 169 17, 173 28 L175 40 L149 40 Z"
-              fill="#1E293B"
-            />
-            <circle cx="161" cy="40" r="14" fill="#FBD3C1" />
-            <path
-              d="M148 35 C152 27, 168 25, 174 34 C170 30, 155 29, 148 35 Z"
-              fill="#1E293B"
-            />
-            <circle cx="156" cy="41" r="1.4" fill="#1E293B" />
-            <circle cx="165" cy="41" r="1.4" fill="#1E293B" />
-            <path
-              d="M158 46 Q161 48.5 164 46"
-              fill="none"
-              stroke="#C97B63"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-            />
-            <rect x="157" y="53" width="8" height="8" rx="3" fill="#F5BCA6" />
-            <path
-              d="M132 134 C132 88, 141 60, 161 60 C181 60, 192 88, 192 134 Z"
-              fill="#A7BFA8"
-            />
-            <path
-              d="M142 94 L126 88 L128 74 L164 78 L161 95 Z"
-              fill="#FFFFFF"
-              stroke="#E2E8F0"
-              strokeWidth="1.5"
-            />
-            <ellipse cx="160" cy="83" rx="9" ry="5" fill="#FBD3C1" />
-            <path d="M174 72 L188 122 L177 125 L168 85 Z" fill="#95B096" />
-          </svg>
-
-            <div className="w-full max-w-[290px] flex flex-col gap-2.5">
+            <div className="w-full max-w-[248px] flex flex-col gap-2">
               <button
                 type="button"
                 onClick={onImportExcelClick}
-                className="w-full h-[46px] inline-flex items-center justify-center gap-2 px-5 rounded-full bg-[#0F766E] hover:bg-[#115E59] text-white text-[14px] font-bold shadow-[0_4px_12px_rgba(15,118,110,0.24)] cursor-pointer transition"
+                className="w-full h-[40px] inline-flex items-center justify-center gap-1.5 px-4 rounded-full bg-[#0F766E] hover:bg-[#115E59] text-white text-[13px] font-bold shadow-[0_4px_12px_rgba(15,118,110,0.2)] cursor-pointer transition"
               >
                 <Upload className="w-4 h-4 shrink-0" />
                 <span>ورود دانشجویان از اکسل</span>
@@ -501,7 +433,7 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
               <button
                 type="button"
                 onClick={onDownloadExcelTemplate}
-                className="w-full h-[46px] inline-flex items-center justify-center gap-2 px-5 rounded-full bg-[#F0FDFA] hover:bg-[#CCFBF1]/60 border border-[#0F766E]/45 text-[#0F6A52] text-[14px] font-bold cursor-pointer transition"
+                className="w-full h-[40px] inline-flex items-center justify-center gap-1.5 px-4 rounded-full bg-white hover:bg-[#F0FDFA] border border-[#0F766E]/40 text-[#0F6A52] text-[13px] font-bold cursor-pointer transition"
               >
                 <Download className="w-4 h-4 shrink-0" />
                 <span>فایل نمونه اکسل</span>
@@ -1143,13 +1075,13 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
               <button
                 type="button"
                 onClick={onAddStudentClick}
-                className={`pointer-events-auto h-[50px] px-5 rounded-full active:scale-[0.98] font-bold text-[14.5px] flex items-center gap-2 transition cursor-pointer ${
+                className={`pointer-events-auto h-[42px] px-4 rounded-full active:scale-[0.98] font-bold text-[13px] flex items-center gap-1.5 transition cursor-pointer ${
                   showSave
                     ? 'bg-white hover:bg-[#F0FDFA] text-[#0F766E] border border-[#99F6E4] shadow-[0_6px_18px_rgba(15,23,42,0.12)]'
                     : 'bg-[#0F766E] hover:bg-[#115E59] text-white shadow-[0_8px_20px_rgba(15,118,110,0.3)]'
                 }`}
               >
-                <Plus className="w-5 h-5" strokeWidth={2.4} />
+                <Plus className="w-4 h-4" strokeWidth={2.4} />
                 <span>دانشجو جدید</span>
               </button>
             </>

@@ -601,9 +601,9 @@ export const StudentsScreen: React.FC<StudentsScreenProps> = ({
         <button
           type="button"
           onClick={onAdd}
-          className="pointer-events-auto h-[50px] px-5 rounded-full bg-[#0F766E] hover:bg-[#115E59] active:scale-[0.98] text-white font-bold text-[15px] flex items-center gap-2 shadow-[0_8px_20px_rgba(15,118,110,0.3)] transition cursor-pointer"
+          className="pointer-events-auto h-[42px] px-4 rounded-full bg-[#0F766E] hover:bg-[#115E59] active:scale-[0.98] text-white font-bold text-[13px] flex items-center gap-1.5 shadow-[0_8px_20px_rgba(15,118,110,0.3)] transition cursor-pointer"
         >
-          <Plus className="w-5 h-5" strokeWidth={2.4} />
+          <Plus className="w-4 h-4" strokeWidth={2.4} />
           <span>دانشجو جدید</span>
         </button>
       </div>

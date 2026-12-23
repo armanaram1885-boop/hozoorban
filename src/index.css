@@ -126,27 +126,27 @@ html[data-theme="pink"] {
 }
 
 html[data-theme="navy"] {
-  --hb-outer-bg: #dfe6f2;
-  --hb-page-bg: #f3f7fd;
-  --hb-primary: #1d4ed8;
-  --hb-primary-dark: #1e40af;
-  --hb-primary-text: #1e3a8a;
-  --hb-soft: #dbeafe;
-  --hb-soft-2: #bfdbfe;
-  --hb-soft-3: #e8f0fe;
-  --hb-soft-4: #eff6ff;
-  --hb-soft-border: #c7d9f8;
-  --hb-soft-ring: #93c5fd;
-  --hb-wave-1: #d9e6fc;
-  --hb-wave-2: #c5dafc;
-  --hb-wave-3: #d5e4fb;
-  --hb-hero-bg: #172e63;
-  --hb-hero-pill: rgba(23, 46, 99, 0.58);
-  --hb-hero-grad: rgba(15, 32, 74, 0.68);
-  --hb-hero-mid: rgba(29, 78, 216, 0.22);
-  --hb-lock-from: #172554;
-  --hb-lock-via: #1e3a8a;
-  --hb-lock-to: #0f172a;
+  --hb-outer-bg: #efe4da;
+  --hb-page-bg: #fbf6f1;
+  --hb-primary: #d99058;
+  --hb-primary-dark: #b87039;
+  --hb-primary-text: #8a4e1f;
+  --hb-soft: #f6e5d5;
+  --hb-soft-2: #edd2b9;
+  --hb-soft-3: #faf0e6;
+  --hb-soft-4: #fdf6ef;
+  --hb-soft-border: #e9ceb5;
+  --hb-soft-ring: #e2af86;
+  --hb-wave-1: #f4e1d0;
+  --hb-wave-2: #eed3bc;
+  --hb-wave-3: #f2dcca;
+  --hb-hero-bg: #7a451c;
+  --hb-hero-pill: rgba(122, 69, 28, 0.56);
+  --hb-hero-grad: rgba(82, 45, 16, 0.64);
+  --hb-hero-mid: rgba(217, 144, 88, 0.2);
+  --hb-lock-from: #6e3e19;
+  --hb-lock-via: #8f5426;
+  --hb-lock-to: #4a280e;
 }
 
 html[data-theme="indigo"] {
