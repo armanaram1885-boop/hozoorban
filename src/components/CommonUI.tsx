@@ -124,17 +124,27 @@ export const ModalDialog: React.FC<ModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-3.5"
       onClick={onClose}
     >
       <div
-        className={`w-full max-w-[380px] ${roundedClass} p-5 shadow-xl`}
+        className={`w-full max-w-[390px] max-h-[90dvh] flex flex-col ${roundedClass} p-5 shadow-xl`}
         style={{ backgroundColor: containerColor }}
         onClick={(e) => e.stopPropagation()}
       >
-        {title && <h2 className="text-[19px] font-bold text-[#20252B] mb-3">{title}</h2>}
-        <div className="text-[14px] text-[#20252B]">{children}</div>
-        {actions && <div className="mt-5 flex items-center justify-end gap-2">{actions}</div>}
+        {title && (
+          <h2 className="text-[18.5px] font-extrabold text-[#20252B] mb-3 shrink-0 leading-snug">
+            {title}
+          </h2>
+        )}
+        <div className="text-[14px] text-[#20252B] overflow-y-auto no-scrollbar flex-1 min-h-0">
+          {children}
+        </div>
+        {actions && (
+          <div className="mt-4 pt-2 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+            {actions}
+          </div>
+        )}
       </div>
     </div>
   );

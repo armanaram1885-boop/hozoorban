@@ -48,9 +48,9 @@ export default defineConfig({
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg', 'hozorban-logo.png'],
       manifest: {
         id: '/',
-        name: 'حضوربان',
-        short_name: 'حضوربان',
-        description: 'برنامه‌ی حضور و غیاب دانشگاهی — مدیریت درس‌ها، دانشجویان، جلسات و گزارش‌های کلاس',
+        name: 'استادیار',
+        short_name: 'استادیار',
+        description: 'کلان‌برنامه استادیار — حضوربان، درس‌بان و رتبه‌بان',
         theme_color: '#f4f9f7',
         background_color: '#f4f9f7',
         display: 'standalone',

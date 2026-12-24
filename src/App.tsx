@@ -7,6 +7,7 @@ import {
   ArrowLeftRight,
   BarChart2,
   Bell,
+  CalendarRange,
   Check,
   ChevronLeft,
   Database,
@@ -50,11 +51,20 @@ import {
   updateSessionInState,
   updateStudentInState,
 } from './data/store';
+import { loadMaterialsState, saveMaterialsState } from './data/materialsStore';
 import {
+  getPromotionWindow,
+  loadFacultyPointsState,
+  saveFacultyPointsState,
+} from './data/pointsStore';
+import {
+  AppModule,
   AppSettings,
   ClassSession,
   Course,
+  FacultyPointsState,
   HozorbanDatabaseState,
+  MaterialsState,
   SessionType,
   Student,
 } from './types';
@@ -110,11 +120,17 @@ import { StudentDetailScreen } from './components/StudentDetailScreen';
 import { ReportsScreen } from './components/ReportsScreen';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { LockScreen } from './components/LockScreen';
+import { EstadyarHubScreen } from './components/EstadyarHubScreen';
+import { MaterialsScreen } from './components/MaterialsScreen';
+import { FacultyPointsScreen } from './components/FacultyPointsScreen';
 
 type Page = 'home' | 'course' | 'students' | 'student-detail' | 'reports';
 
 export function App() {
+  const [module, setModule] = useState<AppModule>('hub');
   const [db, setDb] = useState<HozorbanDatabaseState>(() => loadDatabase());
+  const [materialsState, setMaterialsState] = useState<MaterialsState>(() => loadMaterialsState());
+  const [pointsState, setPointsState] = useState<FacultyPointsState>(() => loadFacultyPointsState());
   const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
   const [locked, setLocked] = useState<boolean>(() => loadAppSettings().pinEnabled);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
@@ -123,6 +139,14 @@ export function App() {
   useEffect(() => {
     saveDatabase(db);
   }, [db]);
+
+  useEffect(() => {
+    saveMaterialsState(materialsState);
+  }, [materialsState]);
+
+  useEffect(() => {
+    saveFacultyPointsState(pointsState);
+  }, [pointsState]);
 
   useEffect(() => {
     saveAppSettings(settings);
@@ -239,7 +263,7 @@ export function App() {
   const [showAboutDialog, setShowAboutDialog] = useState(false);
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
   const [settingsSection, setSettingsSection] = useState<
-    'menu' | 'term' | 'appearance' | 'reminder' | 'security' | 'backup'
+    'menu' | 'term' | 'promotion' | 'appearance' | 'reminder' | 'security' | 'backup'
   >('menu');
   const [pinInput, setPinInput] = useState('');
   const [pinConfirm, setPinConfirm] = useState('');
@@ -253,6 +277,7 @@ export function App() {
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [showTermPicker, setShowTermPicker] = useState(false);
   const [showSettingsTermPicker, setShowSettingsTermPicker] = useState(false);
+  const [showPromotionDatePicker, setShowPromotionDatePicker] = useState(false);
 
   const [courseName, setCourseName] = useState('');
   const [courseDescription, setCourseDescription] = useState('');
@@ -451,6 +476,10 @@ export function App() {
 
   const requestBack = () =>
     guarded(() => {
+      if (module !== 'hozorban') {
+        setModule('hub');
+        return;
+      }
       if (page === 'course' && activeSessionId !== null) {
         setActiveSessionId(null);
       } else if (page === 'student-detail') {
@@ -462,6 +491,8 @@ export function App() {
         selectedCourse
       ) {
         setPage('course');
+      } else if (page === 'home') {
+        setModule('hub');
       } else {
         setNavOrigin('home');
         setPage('home');
@@ -505,6 +536,7 @@ export function App() {
     showTimePicker ||
     showTermPicker ||
     showSettingsTermPicker ||
+    showPromotionDatePicker ||
     (page === 'course' && activeSessionId !== null) ||
     message.trim().length > 0 ||
     pendingAction !== null ||
@@ -542,6 +574,10 @@ export function App() {
     }
     if (showSettingsTermPicker) {
       setShowSettingsTermPicker(false);
+      return;
+    }
+    if (showPromotionDatePicker) {
+      setShowPromotionDatePicker(false);
       return;
     }
     if (message.trim().length > 0) {
@@ -621,7 +657,7 @@ export function App() {
       return;
     }
 
-    if (page !== 'home') {
+    if (module !== 'hub') {
       requestBack();
       return;
     }
@@ -664,11 +700,11 @@ export function App() {
 
   useEffect(() => {
     if (Capacitor.isNativePlatform()) return;
-    if ((page !== 'home' || hasAnyOverlay) && !webGuardPushedRef.current) {
+    if ((module !== 'hub' || page !== 'home' || hasAnyOverlay) && !webGuardPushedRef.current) {
       window.history.pushState({ hozorbanGuard: true }, '');
       webGuardPushedRef.current = true;
     }
-  }, [page, hasAnyOverlay]);
+  }, [module, page, hasAnyOverlay]);
 
   const handleExcelFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -886,18 +922,16 @@ export function App() {
         />
 
         {/* Clean TopAppBar blending over mint header curve (hidden on Course Overview which has its own themed header card) */}
-        {!(page === 'course' && !activeSession && selectedCourse) && (
+        {!(module === 'hozorban' && page === 'course' && !activeSession && selectedCourse) && (
         <header className="sticky top-0 z-30 min-h-[62px] px-4 py-1.5 bg-white/55 backdrop-blur-md flex items-center justify-between text-[#0F172A] shrink-0">
-          {page === 'home' ? (
+          {module === 'hub' ? (
             <>
-              <div className="flex items-center gap-2 select-none">
-                <img
-                  src="/hozorban-logo.png"
-                  alt="حضوربان"
-                  className="w-10 h-10 object-contain shrink-0"
-                />
-                <h1 className="text-[23px] leading-tight font-extrabold text-[#0F6A52] tracking-tight">
-                  حضوربان
+              <div className="flex items-center gap-2.5 select-none">
+                <div className="w-10 h-10 rounded-[13px] bg-[var(--hb-primary)] text-white flex items-center justify-center shrink-0 shadow-sm">
+                  <GraduationCap className="w-5.5 h-5.5" strokeWidth={2.2} />
+                </div>
+                <h1 className="text-[22px] leading-tight font-extrabold text-[#0F6A52] tracking-tight">
+                  استادیار
                 </h1>
               </div>
 
@@ -946,6 +980,103 @@ export function App() {
                     </>
                   )}
                 </div>
+              </div>
+            </>
+          ) : module === 'materials' ? (
+            <>
+              <div className="min-w-[40px]" />
+              <h1 className="text-[18.5px] font-extrabold text-[#0F172A] truncate px-2 text-center">
+                درس‌بان
+              </h1>
+              <button
+                type="button"
+                aria-label="بازگشت به استادیار"
+                onClick={requestBack}
+                className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+            </>
+          ) : module === 'points' ? (
+            <>
+              <div className="min-w-[40px]" />
+              <h1 className="text-[18.5px] font-extrabold text-[#0F172A] truncate px-2 text-center">
+                رتبه‌بان
+              </h1>
+              <button
+                type="button"
+                aria-label="بازگشت به استادیار"
+                onClick={requestBack}
+                className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+            </>
+          ) : page === 'home' ? (
+            <>
+              <div className="flex items-center gap-2 select-none">
+                <img
+                  src="/hozorban-logo.png"
+                  alt="حضوربان"
+                  className="w-9 h-9 object-contain shrink-0"
+                />
+                <h1 className="text-[22px] leading-tight font-extrabold text-[#0F6A52] tracking-tight">
+                  حضوربان
+                </h1>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <div className="relative flex justify-end">
+                  <button
+                    type="button"
+                    aria-label="گزینه‌ها"
+                    onClick={() => setMenuOpen((o) => !o)}
+                    className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
+                  >
+                    <MoreVertical className="w-5 h-5" />
+                  </button>
+                  {menuOpen && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
+                      <div className="absolute left-0 top-11 w-52 rounded-2xl bg-white text-[#0F172A] shadow-xl py-1.5 z-50 border border-slate-100 overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setPinInput('');
+                            setPinConfirm('');
+                            setSettingsSection('menu');
+                            setShowSettingsDialog(true);
+                          }}
+                          className="w-full text-right px-4 py-3 text-[14.5px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
+                        >
+                          <Settings className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
+                          <span>تنظیمات</span>
+                        </button>
+                        <div className="mx-3 border-t border-slate-100" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setShowAboutDialog(true);
+                          }}
+                          className="w-full text-right px-4 py-3 text-[14.5px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
+                        >
+                          <Info className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
+                          <span>درباره سازنده</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  aria-label="بازگشت به استادیار"
+                  onClick={() => setModule('hub')}
+                  className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
               </div>
             </>
           ) : page === 'course' && activeSession ? (
@@ -1145,7 +1276,56 @@ export function App() {
 
         {/* Main Content */}
         <main className="relative z-10 flex-1 flex flex-col overflow-y-auto">
-          {page === 'home' && (
+          {module === 'hub' && (
+            <EstadyarHubScreen
+              activeTerm={settings.activeTerm}
+              promotionDate={settings.promotionDate}
+              coursesCount={courses.length}
+              studentsCount={termStudentCount}
+              upcomingCourse={upcomingClass?.course ?? null}
+              upcomingLabel={
+                upcomingClass
+                  ? `${formatCourseSchedule(upcomingClass.course)} · ${toPersianDigits(upcomingClass.minutesUntil)} دقیقه دیگر`
+                  : undefined
+              }
+              materialsState={materialsState}
+              pointsState={pointsState}
+              onOpenModule={(target) => {
+                if (target === 'hozorban') {
+                  setPage('home');
+                  setNavOrigin('home');
+                  setSelectedCourseId(0);
+                  setActiveSessionId(null);
+                }
+                setModule(target);
+              }}
+            />
+          )}
+
+          {module === 'materials' && (
+            <MaterialsScreen
+              courses={allCourses}
+              activeTerm={settings.activeTerm}
+              state={materialsState}
+              onChange={setMaterialsState}
+              onNotify={(msg) => setMessage(msg)}
+            />
+          )}
+
+          {module === 'points' && (
+            <FacultyPointsScreen
+              promotionDate={settings.promotionDate}
+              state={pointsState}
+              onChange={setPointsState}
+              onOpenPromotionSettings={() => {
+                setSettingsSection('promotion');
+                setShowSettingsDialog(true);
+              }}
+              onNotify={(msg) => setMessage(msg)}
+            />
+          )}
+
+          {module === 'hozorban' && page === 'home' && (
             <HomeScreen
               courses={courses}
               totalStudentsCount={termStudentCount}
@@ -1182,7 +1362,7 @@ export function App() {
             />
           )}
 
-          {page === 'course' && selectedCourse && (
+          {module === 'hozorban' && page === 'course' && selectedCourse && (
             <CourseAttendanceScreen
               course={selectedCourse}
               students={students}
@@ -1262,7 +1442,7 @@ export function App() {
             />
           )}
 
-          {page === 'students' && (
+          {module === 'hozorban' && page === 'students' && (
             <StudentsScreen
               courses={courses}
               selectedCourseId={selectedCourseId}
@@ -1312,7 +1492,7 @@ export function App() {
             />
           )}
 
-          {page === 'student-detail' && detailStudent && (
+          {module === 'hozorban' && page === 'student-detail' && detailStudent && (
             <StudentDetailScreen
               student={detailStudent}
               enrolledCourses={detailEnrolledCourses}
@@ -1323,7 +1503,7 @@ export function App() {
             />
           )}
 
-          {page === 'reports' && (
+          {module === 'hozorban' && page === 'reports' && (
             <ReportsScreen
               courses={courses}
               selectedCourse={reportsCourse}
@@ -1344,7 +1524,8 @@ export function App() {
           )}
         </main>
 
-        {/* Floating Rounded Bottom NavigationBar */}
+        {/* Floating Rounded Bottom NavigationBar (only inside Hozorban module) */}
+        {module === 'hozorban' && (
         <div className="sticky bottom-0 z-30 px-2.5 pb-2 pt-1 bg-transparent shrink-0 pointer-events-none">
           <nav className="pointer-events-auto h-[68px] px-2 bg-white/95 backdrop-blur rounded-[24px] border border-white shadow-[0_2px_20px_rgba(15,23,42,0.08)] flex items-center justify-around">
             <button
@@ -1462,6 +1643,7 @@ export function App() {
             </button>
           </nav>
         </div>
+        )}
 
         {/* Dialog: New Course */}
         <ModalDialog
@@ -1741,6 +1923,20 @@ export function App() {
             );
           }}
           onDismiss={() => setShowSettingsTermPicker(false)}
+        />
+
+        <JalaliDatePickerDialog
+          open={showSettingsDialog && showPromotionDatePicker}
+          initial={settings.promotionDate || persianDate(Date.now())}
+          onDismiss={() => setShowPromotionDatePicker(false)}
+          onConfirm={(picked) => {
+            const win = getPromotionWindow(picked);
+            setSettings((prev) => ({ ...prev, promotionDate: win?.startDate ?? picked }));
+            setShowPromotionDatePicker(false);
+            if (win) {
+              setMessage(`سال ترفیع تنظیم شد: ${win.startLabel} تا ${win.endLabel}`);
+            }
+          }}
         />
 
         {/* Dialog: New Session */}
@@ -2654,15 +2850,17 @@ export function App() {
           title={
             settingsSection === 'term'
               ? 'نیمسال تحصیلی'
-              : settingsSection === 'appearance'
-                ? 'تنظیمات ظاهری'
-                : settingsSection === 'reminder'
-                  ? 'یادآور شروع کلاس'
-                  : settingsSection === 'security'
-                    ? 'رمز عبور و امنیت'
-                    : settingsSection === 'backup'
-                      ? 'پشتیبان‌گیری و بازیابی'
-                      : 'تنظیمات'
+              : settingsSection === 'promotion'
+                ? 'انتخاب سال ترفیع'
+                : settingsSection === 'appearance'
+                  ? 'تنظیمات ظاهری'
+                  : settingsSection === 'reminder'
+                    ? 'یادآور شروع کلاس'
+                    : settingsSection === 'security'
+                      ? 'رمز عبور و امنیت'
+                      : settingsSection === 'backup'
+                        ? 'پشتیبان‌گیری و بازیابی'
+                        : 'تنظیمات'
           }
           actions={
             settingsSection !== 'menu' ? (
@@ -2704,6 +2902,30 @@ export function App() {
                       {settings.activeTerm?.trim()
                         ? `فعال: ${toPersianDigits(settings.activeTerm.trim())}`
                         : 'نمایش همه‌ی نیمسال‌ها'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronLeft className="w-4.5 h-4.5 text-slate-400 shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSettingsSection('promotion')}
+                className="w-full rounded-2xl bg-[#F8FAFC] hover:bg-[#F0FDFA] border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-right"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#DCF5EC] text-[#0F6A52] flex items-center justify-center shrink-0">
+                    <CalendarRange className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[14.5px] font-bold text-[#0F172A]">انتخاب سال ترفیع</p>
+                    <p className="text-[12px] text-slate-500 truncate tabular-nums">
+                      {(() => {
+                        const win = getPromotionWindow(settings.promotionDate);
+                        return win
+                          ? `${win.startLabel} تا ${win.endLabel}`
+                          : 'تعیین تاریخ شروع سال ترفیع (روز، ماه، سال)';
+                      })()}
                     </p>
                   </div>
                 </div>
@@ -2793,6 +3015,57 @@ export function App() {
               </button>
             </div>
           )}
+
+          {settingsSection === 'promotion' && (() => {
+            const win = getPromotionWindow(settings.promotionDate);
+            return (
+              <div className="flex flex-col gap-3">
+                <p className="text-[13px] text-slate-500 leading-relaxed">
+                  تاریخ شروع سال ترفیع خود را دقیقاً به روز، ماه و سال انتخاب کنید. تمام امتیازهای رتبه‌بان بر اساس این بازه یک‌ساله محاسبه می‌شوند و فعالیت‌های خارج از آن در بخش «قبل» یا «بعد از دوره» قرار می‌گیرند.
+                </p>
+
+                <div className="rounded-2xl bg-[#F0FDFA] border border-[#D4EFE4] p-3.5 flex flex-col gap-1.5">
+                  <span className="text-[12px] font-semibold text-slate-500">دوره ترفیع فعال</span>
+                  {win ? (
+                    <>
+                      <p className="text-[15px] font-extrabold text-[#0F6A52] tabular-nums">
+                        {win.startLabel} تا {win.endLabel}
+                      </p>
+                      <p className="text-[11.5px] text-slate-600 tabular-nums">
+                        تاریخ مبنا: {toPersianDigits(win.startDate)} (یک سال کامل شمسی)
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-[14px] font-bold text-[#0F172A]">
+                      هنوز تاریخی انتخاب نشده است
+                    </p>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowPromotionDatePicker(true)}
+                  className="w-full h-[46px] px-4 rounded-xl bg-[var(--hb-primary)] hover:bg-[var(--hb-primary-dark)] text-white text-[14px] font-bold flex items-center justify-center gap-2 cursor-pointer transition"
+                >
+                  <CalendarRange className="w-4.5 h-4.5" />
+                  <span>{win ? 'تغییر تاریخ شروع سال ترفیع' : 'انتخاب روز، ماه و سال ترفیع'}</span>
+                </button>
+
+                {win && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSettings((prev) => ({ ...prev, promotionDate: undefined }));
+                      setMessage('فیلتر سال ترفیع حذف شد؛ مجموع کل دوره‌ها نمایش داده می‌شود.');
+                    }}
+                    className="w-full h-[40px] px-4 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-[13px] font-semibold cursor-pointer transition"
+                  >
+                    حذف تاریخ و نمایش همه‌ی دوره‌ها
+                  </button>
+                )}
+              </div>
+            );
+          })()}
 
           {settingsSection === 'term' && (
             <div className="flex flex-col gap-2.5">

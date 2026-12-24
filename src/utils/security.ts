@@ -36,6 +36,10 @@ export function loadAppSettings(): AppSettings {
         typeof parsed.activeTerm === 'string' && parsed.activeTerm.trim().length > 0
           ? parsed.activeTerm.trim()
           : undefined,
+      promotionDate:
+        typeof parsed.promotionDate === 'string' && parsed.promotionDate.trim().length > 0
+          ? parsed.promotionDate.trim()
+          : undefined,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
