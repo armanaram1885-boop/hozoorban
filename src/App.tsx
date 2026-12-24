@@ -451,7 +451,9 @@ export function App() {
 
   const requestBack = () =>
     guarded(() => {
-      if (page === 'student-detail') {
+      if (page === 'course' && activeSessionId !== null) {
+        setActiveSessionId(null);
+      } else if (page === 'student-detail') {
         setDetailStudentId(null);
         setPage('students');
       } else if (
@@ -503,6 +505,7 @@ export function App() {
     showTimePicker ||
     showTermPicker ||
     showSettingsTermPicker ||
+    (page === 'course' && activeSessionId !== null) ||
     message.trim().length > 0 ||
     pendingAction !== null ||
     editStudentTarget !== null ||

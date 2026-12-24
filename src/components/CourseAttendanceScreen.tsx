@@ -339,7 +339,7 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
     return (
       <div className="flex flex-col flex-1 pb-4">
         {/* Rounded-bottom themed Course Header Card */}
-        <div className="sticky top-0 z-20 rounded-b-[28px] bg-white/95 backdrop-blur-md border-b border-[var(--hb-soft-border)] shadow-[0_8px_24px_rgba(15,23,42,0.05)] px-4 pt-3.5 pb-4 flex flex-col gap-3.5">
+        <div className="sticky top-0 z-20 rounded-b-[26px] bg-white/95 backdrop-blur-md border-b border-[var(--hb-soft-border)] shadow-[0_6px_20px_rgba(15,23,42,0.05)] px-4 pt-3 pb-3.5 flex flex-col gap-2.5">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-start gap-2 min-w-0">
               {onBack && (
@@ -347,17 +347,17 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                   type="button"
                   aria-label="بازگشت"
                   onClick={onBack}
-                  className="mt-0.5 p-2 -mr-1 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition shrink-0"
+                  className="mt-0.5 p-1.5 -mr-1 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition shrink-0"
                 >
                   <ArrowRight className="w-5 h-5" />
                 </button>
               )}
-              <div className="flex flex-col items-start gap-1.5 min-w-0">
-                <h1 className="text-[20px] font-extrabold text-[#0F172A] leading-tight truncate max-w-full">
+              <div className="flex flex-col items-start gap-1 min-w-0">
+                <h1 className="text-[19px] font-extrabold text-[#0F172A] leading-tight truncate max-w-full">
                   {course.title}
                 </h1>
                 {(scheduleLabel || course.description.trim()) && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--hb-soft)] border border-[var(--hb-soft-border)] text-[var(--hb-primary-text)] text-[12px] font-bold tabular-nums max-w-full truncate">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--hb-soft)] border border-[var(--hb-soft-border)] text-[var(--hb-primary-text)] text-[11.5px] font-bold tabular-nums max-w-full truncate">
                     <CalendarDays className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
                     <span className="truncate">
                       {scheduleLabel || course.description.trim()}
@@ -372,24 +372,24 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                 type="button"
                 aria-label="ویرایش کلاس"
                 onClick={onEditCourse}
-                className="mt-0.5 p-2 -ml-1 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition shrink-0"
+                className="mt-0.5 p-1.5 -ml-1 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition shrink-0"
               >
-                <Pencil className="w-[19px] h-[19px]" strokeWidth={1.9} />
+                <Pencil className="w-[18px] h-[18px]" strokeWidth={1.9} />
               </button>
             )}
           </div>
 
-          {/* 3 balanced stat pills */}
-          <div className="flex items-center gap-2">
-            <div className="flex-1 min-w-0 h-[36px] rounded-full bg-[var(--hb-soft)]/80 border border-[var(--hb-soft-ring)] text-[var(--hb-primary-text)] text-[11.5px] font-bold flex items-center justify-center gap-1 px-2 whitespace-nowrap tabular-nums">
+          {/* 3 naturally sized stat pills so the term label fits without truncation */}
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="shrink-0 h-[34px] rounded-full bg-[var(--hb-soft)]/80 border border-[var(--hb-soft-ring)] text-[var(--hb-primary-text)] text-[11.5px] font-bold flex items-center justify-center gap-1 px-2.5 whitespace-nowrap tabular-nums">
               <CalendarDays className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
               <span>{toPersianDigits(sessions.length)} جلسه</span>
             </div>
-            <div className="flex-1 min-w-0 h-[36px] rounded-full bg-[var(--hb-soft)]/80 border border-[var(--hb-soft-ring)] text-[var(--hb-primary-text)] text-[11.5px] font-bold flex items-center justify-center gap-1 px-2 whitespace-nowrap tabular-nums">
+            <div className="shrink-0 h-[34px] rounded-full bg-[var(--hb-soft)]/80 border border-[var(--hb-soft-ring)] text-[var(--hb-primary-text)] text-[11.5px] font-bold flex items-center justify-center gap-1 px-2.5 whitespace-nowrap tabular-nums">
               <Users className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
               <span>{toPersianDigits(students.length)} دانشجو</span>
             </div>
-            <div className="flex-1 min-w-0 h-[36px] rounded-full bg-[var(--hb-soft)]/80 border border-[var(--hb-soft-ring)] text-[var(--hb-primary-text)] text-[11px] font-bold flex items-center justify-center gap-1 px-2 whitespace-nowrap truncate">
+            <div className="flex-auto min-w-0 h-[34px] rounded-full bg-[var(--hb-soft)]/80 border border-[var(--hb-soft-ring)] text-[var(--hb-primary-text)] text-[11px] font-bold flex items-center justify-center gap-1 px-2.5 whitespace-nowrap">
               <FileText className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
               <span className="truncate">{termBadgeText}</span>
             </div>
@@ -424,11 +424,11 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
               />
             </div>
           ) : (
-            <div className="relative pr-6 flex flex-col gap-2.5">
+            <div className="relative pr-6 flex flex-col gap-2">
               {/* Vertical timeline line on right edge */}
               <span
                 aria-hidden="true"
-                className="absolute right-[7px] top-6 bottom-6 w-[2px] rounded-full bg-[var(--hb-soft-ring)]"
+                className="absolute right-[6px] top-5 bottom-5 w-[2px] rounded-full bg-[var(--hb-soft-ring)]"
               />
 
               {sessions.map((session) => {
@@ -443,16 +443,16 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                     onClick={() => onSelectSession(session.id)}
                     className="group relative w-full text-right cursor-pointer"
                   >
-                    {/* Timeline dot */}
+                    {/* Timeline dot (centered dead-on right-[6px] 2px rail) */}
                     <span
                       aria-hidden="true"
-                      className={`absolute -right-[21px] top-1/2 -translate-y-1/2 w-[10px] h-[10px] rounded-full ring-4 ring-[var(--hb-page-bg)] transition ${
+                      className={`absolute -right-[22px] top-1/2 -translate-y-1/2 w-[10px] h-[10px] rounded-full ring-[3px] ring-[var(--hb-page-bg)] transition ${
                         isCancel ? 'bg-slate-400' : 'bg-[var(--hb-primary)]/75 group-hover:bg-[var(--hb-primary)]'
                       }`}
                     />
 
                     {/* Session Card */}
-                    <div className="relative overflow-hidden rounded-[16px] bg-white border border-slate-100 shadow-[0_3px_12px_rgba(15,23,42,0.05)] group-hover:shadow-[0_6px_18px_rgba(15,23,42,0.08)] group-active:scale-[0.99] transition px-3.5 pl-4 py-3 flex items-center justify-between gap-2">
+                    <div className="relative overflow-hidden rounded-[15px] bg-white border border-slate-100 shadow-[0_2px_10px_rgba(15,23,42,0.05)] group-hover:shadow-[0_5px_16px_rgba(15,23,42,0.08)] group-active:scale-[0.99] transition px-3.5 pl-3.5 py-2.5 flex items-center justify-between gap-2">
                       {/* Left-edge accent bar (matches attached design) */}
                       <span
                         aria-hidden="true"
@@ -461,38 +461,38 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                         }`}
                       />
 
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
                         <Calendar
-                          className={`w-[17px] h-[17px] shrink-0 ${
+                          className={`w-[16px] h-[16px] shrink-0 ${
                             isCancel ? 'text-slate-400' : 'text-[var(--hb-primary)]'
                           }`}
                           strokeWidth={2}
                         />
                         <span
-                          className={`text-[15px] font-extrabold tabular-nums truncate ${
+                          className={`text-[14.5px] font-extrabold tabular-nums truncate ${
                             isCancel ? 'text-slate-500 line-through' : 'text-[#0F172A]'
                           }`}
                         >
                           {dm.day} {dm.month}
                         </span>
                         {isMake && (
-                          <span className="px-2 py-0.5 rounded-full bg-[#E0E7FF] text-[#3730A3] text-[11px] font-bold shrink-0">
+                          <span className="px-2 py-0.5 rounded-full bg-[#E0E7FF] text-[#3730A3] text-[10.5px] font-bold shrink-0">
                             جبرانی
                           </span>
                         )}
                         {isCancel && (
-                          <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[11px] font-bold shrink-0">
+                          <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[10.5px] font-bold shrink-0">
                             تعطیل
                           </span>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         {isCancel ? (
-                          <Minus className="w-[18px] h-[18px] text-slate-400" strokeWidth={2.2} />
+                          <Minus className="w-[17px] h-[17px] text-slate-400" strokeWidth={2.2} />
                         ) : (
                           <CheckCircle2
-                            className="w-[19px] h-[19px] text-[var(--hb-primary)]"
+                            className="w-[18px] h-[18px] text-[var(--hb-primary)]"
                             strokeWidth={2}
                           />
                         )}
@@ -505,14 +505,14 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
             </div>
           )}
 
-          {/* Bottom Grouped Action Card */}
-          <div className="mt-auto pt-2">
-            <div className="rounded-[22px] bg-white border border-slate-100 shadow-[0_6px_22px_rgba(15,23,42,0.06)] p-3.5 flex flex-col gap-2.5">
-              <div className="grid grid-cols-2 gap-2.5">
+          {/* Compact 2-row Bottom Action Card */}
+          <div className="mt-auto pt-3">
+            <div className="rounded-[20px] bg-white border border-slate-100 shadow-[0_6px_20px_rgba(15,23,42,0.06)] p-3 flex flex-col gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={onNewSessionClick}
-                  className={`h-[42px] px-3 rounded-full text-[13.5px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  className={`h-[42px] px-3 rounded-full text-[13px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
                     course.isActive
                       ? 'bg-[#0F766E] hover:bg-[#115E59] text-white shadow-[0_4px_12px_rgba(15,118,110,0.2)]'
                       : 'bg-slate-200 text-slate-500'
@@ -524,30 +524,31 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                 <button
                   type="button"
                   onClick={onAddStudentClick}
-                  className="h-[42px] px-3 rounded-full bg-[#0F766E] hover:bg-[#115E59] text-white text-[13.5px] font-bold flex items-center justify-center gap-1.5 shadow-[0_4px_12px_rgba(15,118,110,0.2)] transition cursor-pointer"
+                  className="h-[42px] px-3 rounded-full bg-[#0F766E] hover:bg-[#115E59] text-white text-[13px] font-bold flex items-center justify-center gap-1.5 shadow-[0_4px_12px_rgba(15,118,110,0.2)] transition cursor-pointer whitespace-nowrap"
                 >
                   <Plus className="w-4 h-4 shrink-0" strokeWidth={2.5} />
                   <span>دانشجو جدید</span>
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={onImportExcelClick}
-                className="w-full h-[42px] px-4 rounded-full bg-[#0F766E] hover:bg-[#115E59] text-white text-[13.5px] font-bold flex items-center justify-center gap-1.5 shadow-[0_4px_12px_rgba(15,118,110,0.2)] transition cursor-pointer"
-              >
-                <Upload className="w-4 h-4 shrink-0" />
-                <span>ورود دانشجویان (اکسل / RTF)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onDownloadExcelTemplate}
-                className="w-full h-[42px] px-4 rounded-full bg-white hover:bg-[#F0FDFA] border border-[var(--hb-soft-ring)] text-[#0F6A52] text-[13.5px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
-              >
-                <Download className="w-4 h-4 shrink-0" />
-                <span>فایل نمونه اکسل</span>
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={onImportExcelClick}
+                  className="h-[40px] px-2.5 rounded-full bg-[var(--hb-soft)] hover:bg-[var(--hb-soft-2)] border border-[var(--hb-soft-border)] text-[var(--hb-primary-text)] text-[12px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5 shrink-0" />
+                  <span>ورود (اکسل / RTF)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onDownloadExcelTemplate}
+                  className="h-[40px] px-2.5 rounded-full bg-white hover:bg-[#F0FDFA] border border-[var(--hb-soft-ring)] text-[#0F6A52] text-[12px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>فایل نمونه اکسل</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
