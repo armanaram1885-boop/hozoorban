@@ -882,7 +882,8 @@ export function App() {
           onChange={handleBackupImportFile}
         />
 
-        {/* Clean TopAppBar blending over mint header curve */}
+        {/* Clean TopAppBar blending over mint header curve (hidden on Course Overview which has its own themed header card) */}
+        {!(page === 'course' && !activeSession && selectedCourse) && (
         <header className="sticky top-0 z-30 min-h-[62px] px-4 py-1.5 bg-white/55 backdrop-blur-md flex items-center justify-between text-[#0F172A] shrink-0">
           {page === 'home' ? (
             <>
@@ -1137,6 +1138,7 @@ export function App() {
             </>
           )}
         </header>
+        )}
 
         {/* Main Content */}
         <main className="relative z-10 flex-1 flex flex-col overflow-y-auto">
@@ -1212,6 +1214,18 @@ export function App() {
               }}
               onImportExcelClick={() => excelInputRef.current?.click()}
               onDownloadExcelTemplate={() => void handleDownloadExcelTemplate()}
+              onBack={requestBack}
+              onEditCourse={() => {
+                setCourseModalTarget(selectedCourse);
+                setCourseName(selectedCourse.title);
+                setCourseDescription(selectedCourse.description);
+                setCourseWeekday(selectedCourse.weekday);
+                setCourseTime(selectedCourse.classTime);
+                setCourseTerm(selectedCourse.term ?? '');
+                setCourseMaxAbsences(String(selectedCourse.maxAbsences ?? 3));
+                setCourseActiveEdit(selectedCourse.isActive);
+                setShowEditCourseDialog(true);
+              }}
               onEditStudent={openEditStudentDialog}
               onRemoveStudent={(s) =>
                 setDb((prev) => removeStudentFromCourseState(prev, selectedCourse.id, s.id))

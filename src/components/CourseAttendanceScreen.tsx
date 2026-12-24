@@ -2,14 +2,17 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeftRight,
+  ArrowRight,
   ArrowUpDown,
   Award,
   Calendar,
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronLeft,
   Download,
   FileSpreadsheet,
+  FileText,
   MessageSquare,
   Minus,
   Pencil,
@@ -32,6 +35,7 @@ import {
   StudentReport,
 } from '../types';
 import {
+  formatCourseSchedule,
   jalaliToMillis,
   normalizeDigits,
   normalizePersianText,
@@ -57,6 +61,8 @@ interface CourseAttendanceScreenProps {
   onAddStudentClick: () => void;
   onImportExcelClick: () => void;
   onDownloadExcelTemplate: () => void;
+  onBack?: () => void;
+  onEditCourse?: () => void;
   onEditStudent: (student: Student) => void;
   onRemoveStudent: (student: Student) => void;
   onSwapNamesOrder: () => void;
@@ -90,6 +96,8 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
   onAddStudentClick,
   onImportExcelClick,
   onDownloadExcelTemplate,
+  onBack,
+  onEditCourse,
   onEditStudent,
   onRemoveStudent,
   onSwapNamesOrder,
@@ -320,8 +328,235 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
   const isCancelledSession = activeSession?.sessionType === 'CANCELLED';
   const isMakeupSession = activeSession?.sessionType === 'MAKEUP';
 
+  const scheduleLabel = formatCourseSchedule(course);
+  const termBadgeText = course.term?.trim()
+    ? toPersianDigits(course.term.trim())
+    : course.isActive
+      ? 'کلاس فعال'
+      : 'آرشیوشده';
+
+  if (!activeSession) {
+    return (
+      <div className="flex flex-col flex-1 pb-4">
+        {/* Rounded-bottom themed Course Header Card */}
+        <div className="sticky top-0 z-20 rounded-b-[28px] bg-white/95 backdrop-blur-md border-b border-[var(--hb-soft-border)] shadow-[0_8px_24px_rgba(15,23,42,0.05)] px-4 pt-3.5 pb-4 flex flex-col gap-3.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-start gap-2 min-w-0">
+              {onBack && (
+                <button
+                  type="button"
+                  aria-label="بازگشت"
+                  onClick={onBack}
+                  className="mt-0.5 p-2 -mr-1 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition shrink-0"
+                >
+                  <ArrowRight className="w-5 h-5" />
+                </button>
+              )}
+              <div className="flex flex-col items-start gap-1.5 min-w-0">
+                <h1 className="text-[20px] font-extrabold text-[#0F172A] leading-tight truncate max-w-full">
+                  {course.title}
+                </h1>
+                {(scheduleLabel || course.description.trim()) && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--hb-soft)] border border-[var(--hb-soft-border)] text-[var(--hb-primary-text)] text-[12px] font-bold tabular-nums max-w-full truncate">
+                    <CalendarDays className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                    <span className="truncate">
+                      {scheduleLabel || course.description.trim()}
+                    </span>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {onEditCourse && (
+              <button
+                type="button"
+                aria-label="ویرایش کلاس"
+                onClick={onEditCourse}
+                className="mt-0.5 p-2 -ml-1 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition shrink-0"
+              >
+                <Pencil className="w-[19px] h-[19px]" strokeWidth={1.9} />
+              </button>
+            )}
+          </div>
+
+          {/* 3 balanced stat pills */}
+          <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-0 h-[36px] rounded-full bg-[var(--hb-soft)]/80 border border-[var(--hb-soft-ring)] text-[var(--hb-primary-text)] text-[11.5px] font-bold flex items-center justify-center gap-1 px-2 whitespace-nowrap tabular-nums">
+              <CalendarDays className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+              <span>{toPersianDigits(sessions.length)} جلسه</span>
+            </div>
+            <div className="flex-1 min-w-0 h-[36px] rounded-full bg-[var(--hb-soft)]/80 border border-[var(--hb-soft-ring)] text-[var(--hb-primary-text)] text-[11.5px] font-bold flex items-center justify-center gap-1 px-2 whitespace-nowrap tabular-nums">
+              <Users className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+              <span>{toPersianDigits(students.length)} دانشجو</span>
+            </div>
+            <div className="flex-1 min-w-0 h-[36px] rounded-full bg-[var(--hb-soft)]/80 border border-[var(--hb-soft-ring)] text-[var(--hb-primary-text)] text-[11px] font-bold flex items-center justify-center gap-1 px-2 whitespace-nowrap truncate">
+              <FileText className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+              <span className="truncate">{termBadgeText}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Body Content */}
+        <div className="flex flex-col flex-1 px-4 pt-4 gap-3">
+          {!course.isActive && (
+            <div className="rounded-[14px] bg-[#FFF1F2] border border-[#FECDD3] px-3.5 py-2.5 text-[13px] font-medium text-[#BE123C]">
+              این کلاس غیرفعال است؛ برای ثبت جلسه‌ی جدید آن را از ویرایش کلاس فعال کنید.
+            </div>
+          )}
+
+          {/* Section Title */}
+          <div className="flex items-center gap-1.5 px-0.5">
+            <CalendarDays className="w-[18px] h-[18px] text-[var(--hb-primary)] shrink-0" strokeWidth={2.1} />
+            <h2 className="text-[15.5px] font-extrabold text-[#0F172A]">جلسات برگزار شده</h2>
+          </div>
+
+          {sessions.length === 0 ? (
+            <div className="rounded-[24px] bg-white border border-slate-100 shadow-[0_6px_22px_rgba(15,23,42,0.05)] px-5 py-5 flex flex-col items-center text-center gap-3">
+              <p className="text-[14.5px] font-extrabold text-[#0F172A] leading-relaxed max-w-[280px]">
+                {students.length === 0
+                  ? 'هنوز دانشجویی در این کلاس ثبت نشده است. ابتدا دانشجویان را اضافه کنید.'
+                  : 'هنوز جلسه‌ای ثبت نشده است. با دکمه‌ی «+ جلسه جدید» شروع کنید.'}
+              </p>
+              <img
+                src="/assets/aistudio/image_753fa52a.png"
+                alt="دانشگاه حضرت معصومه"
+                className="w-full max-w-[250px] h-[126px] object-contain rounded-2xl select-none pointer-events-none"
+              />
+            </div>
+          ) : (
+            <div className="relative pr-6 flex flex-col gap-2.5">
+              {/* Vertical timeline line on right edge */}
+              <span
+                aria-hidden="true"
+                className="absolute right-[7px] top-6 bottom-6 w-[2px] rounded-full bg-[var(--hb-soft-ring)]"
+              />
+
+              {sessions.map((session) => {
+                const dm = persianDayMonth(session.dateMillis);
+                const isCancel = session.sessionType === 'CANCELLED';
+                const isMake = session.sessionType === 'MAKEUP';
+
+                return (
+                  <button
+                    key={session.id}
+                    type="button"
+                    onClick={() => onSelectSession(session.id)}
+                    className="group relative w-full text-right cursor-pointer"
+                  >
+                    {/* Timeline dot */}
+                    <span
+                      aria-hidden="true"
+                      className={`absolute -right-[21px] top-1/2 -translate-y-1/2 w-[10px] h-[10px] rounded-full ring-4 ring-[var(--hb-page-bg)] transition ${
+                        isCancel ? 'bg-slate-400' : 'bg-[var(--hb-primary)]/75 group-hover:bg-[var(--hb-primary)]'
+                      }`}
+                    />
+
+                    {/* Session Card */}
+                    <div className="relative overflow-hidden rounded-[16px] bg-white border border-slate-100 shadow-[0_3px_12px_rgba(15,23,42,0.05)] group-hover:shadow-[0_6px_18px_rgba(15,23,42,0.08)] group-active:scale-[0.99] transition px-3.5 pl-4 py-3 flex items-center justify-between gap-2">
+                      {/* Left-edge accent bar (matches attached design) */}
+                      <span
+                        aria-hidden="true"
+                        className={`absolute top-2 bottom-2 left-0 w-[4px] rounded-r-full ${
+                          isCancel ? 'bg-slate-400/70' : 'bg-[var(--hb-primary)]/75'
+                        }`}
+                      />
+
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Calendar
+                          className={`w-[17px] h-[17px] shrink-0 ${
+                            isCancel ? 'text-slate-400' : 'text-[var(--hb-primary)]'
+                          }`}
+                          strokeWidth={2}
+                        />
+                        <span
+                          className={`text-[15px] font-extrabold tabular-nums truncate ${
+                            isCancel ? 'text-slate-500 line-through' : 'text-[#0F172A]'
+                          }`}
+                        >
+                          {dm.day} {dm.month}
+                        </span>
+                        {isMake && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#E0E7FF] text-[#3730A3] text-[11px] font-bold shrink-0">
+                            جبرانی
+                          </span>
+                        )}
+                        {isCancel && (
+                          <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[11px] font-bold shrink-0">
+                            تعطیل
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {isCancel ? (
+                          <Minus className="w-[18px] h-[18px] text-slate-400" strokeWidth={2.2} />
+                        ) : (
+                          <CheckCircle2
+                            className="w-[19px] h-[19px] text-[var(--hb-primary)]"
+                            strokeWidth={2}
+                          />
+                        )}
+                        <ChevronLeft className="w-4 h-4 text-slate-400 group-hover:text-[var(--hb-primary)] transition-colors" />
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Bottom Grouped Action Card */}
+          <div className="mt-auto pt-2">
+            <div className="rounded-[22px] bg-white border border-slate-100 shadow-[0_6px_22px_rgba(15,23,42,0.06)] p-3.5 flex flex-col gap-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={onNewSessionClick}
+                  className={`h-[42px] px-3 rounded-full text-[13.5px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    course.isActive
+                      ? 'bg-[#0F766E] hover:bg-[#115E59] text-white shadow-[0_4px_12px_rgba(15,118,110,0.2)]'
+                      : 'bg-slate-200 text-slate-500'
+                  }`}
+                >
+                  <Plus className="w-4 h-4 shrink-0" strokeWidth={2.5} />
+                  <span>جلسه جدید</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onAddStudentClick}
+                  className="h-[42px] px-3 rounded-full bg-[#0F766E] hover:bg-[#115E59] text-white text-[13.5px] font-bold flex items-center justify-center gap-1.5 shadow-[0_4px_12px_rgba(15,118,110,0.2)] transition cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 shrink-0" strokeWidth={2.5} />
+                  <span>دانشجو جدید</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={onImportExcelClick}
+                className="w-full h-[42px] px-4 rounded-full bg-[#0F766E] hover:bg-[#115E59] text-white text-[13.5px] font-bold flex items-center justify-center gap-1.5 shadow-[0_4px_12px_rgba(15,118,110,0.2)] transition cursor-pointer"
+              >
+                <Upload className="w-4 h-4 shrink-0" />
+                <span>ورود دانشجویان (اکسل / RTF)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onDownloadExcelTemplate}
+                className="w-full h-[42px] px-4 rounded-full bg-white hover:bg-[#F0FDFA] border border-[var(--hb-soft-ring)] text-[#0F6A52] text-[13.5px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+              >
+                <Download className="w-4 h-4 shrink-0" />
+                <span>فایل نمونه اکسل</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className={`flex flex-col flex-1 px-4 pt-3 gap-3 ${!activeSession ? 'pb-36' : 'pb-28'}`}>
+    <div className="flex flex-col flex-1 px-4 pt-3 gap-3 pb-28">
       {/* Top Horizontal Sessions Strip: + جلسه جدید alongside date chips */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
         <button
@@ -392,56 +627,7 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
         </div>
       )}
 
-      {/* Inside Class Empty State (no session selected) */}
-      {!activeSession ? (
-        <div className="flex flex-col gap-3">
-          {/* Course summary count pills matching screenshot */}
-          <div className="flex items-center gap-2 pt-0.5">
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#DCF5EC] text-[#0F6A52] text-[12.5px] font-bold tabular-nums shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
-              <CalendarDays className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
-              <span>{toPersianDigits(sessions.length)} جلسه</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#E8F8F2] text-[#0F6A52] text-[12.5px] font-bold tabular-nums shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
-              <Users className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
-              <span>{toPersianDigits(students.length)} دانشجو</span>
-            </span>
-          </div>
-
-          <div className="rounded-[26px] bg-white border border-slate-100 shadow-[0_8px_26px_rgba(15,23,42,0.06)] px-5 py-5 flex flex-col items-center text-center gap-3.5">
-            <p className="text-[15.5px] font-extrabold text-[#0F172A] leading-relaxed max-w-[280px]">
-              {students.length === 0
-                ? 'هنوز دانشجویی در این کلاس ثبت نشده است. ابتدا دانشجویان را اضافه کنید.'
-                : 'ابتدا یک جلسه جدید تعریف یا جلسات قبلی را انتخاب نمایید.'}
-            </p>
-
-            {/* User-provided Hazrat Masoumeh University entrance & attendance illustration */}
-            <img
-              src="/assets/aistudio/image_753fa52a.png"
-              alt="دانشگاه حضرت معصومه"
-              className="w-full max-w-[276px] h-[138px] object-contain rounded-2xl select-none pointer-events-none"
-            />
-
-            <div className="w-full max-w-[248px] flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={onImportExcelClick}
-                className="w-full h-[40px] inline-flex items-center justify-center gap-1.5 px-4 rounded-full bg-[#0F766E] hover:bg-[#115E59] text-white text-[13px] font-bold shadow-[0_4px_12px_rgba(15,118,110,0.2)] cursor-pointer transition"
-              >
-                <Upload className="w-4 h-4 shrink-0" />
-                <span>ورود دانشجویان (اکسل / RTF)</span>
-              </button>
-              <button
-                type="button"
-                onClick={onDownloadExcelTemplate}
-                className="w-full h-[40px] inline-flex items-center justify-center gap-1.5 px-4 rounded-full bg-white hover:bg-[#F0FDFA] border border-[#0F766E]/40 text-[#0F6A52] text-[13px] font-bold cursor-pointer transition"
-              >
-                <Download className="w-4 h-4 shrink-0" />
-                <span>فایل نمونه اکسل</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : (
+      {true && (
         <>
           {/* Compact Horizontal Session Summary Card */}
           <div className="rounded-[20px] bg-white border border-slate-100 p-3.5 shadow-[0_2px_12px_rgba(15,23,42,0.05)] flex flex-col gap-2.5">
