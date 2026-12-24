@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUpDown,
   Award,
+  BookOpen,
   Calendar,
   CalendarDays,
   Check,
@@ -63,6 +64,7 @@ interface CourseAttendanceScreenProps {
   onDownloadExcelTemplate: () => void;
   onBack?: () => void;
   onEditCourse?: () => void;
+  onOpenMaterials?: () => void;
   onEditStudent: (student: Student) => void;
   onRemoveStudent: (student: Student) => void;
   onSwapNamesOrder: () => void;
@@ -98,6 +100,7 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
   onDownloadExcelTemplate,
   onBack,
   onEditCourse,
+  onOpenMaterials,
   onEditStudent,
   onRemoveStudent,
   onSwapNamesOrder,
@@ -549,6 +552,17 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                   <span>فایل نمونه اکسل</span>
                 </button>
               </div>
+
+              {onOpenMaterials && (
+                <button
+                  type="button"
+                  onClick={onOpenMaterials}
+                  className="h-[40px] w-full px-3 rounded-full bg-white hover:bg-[var(--hb-soft-4)] border border-[var(--hb-soft-border)] text-[var(--hb-primary-text)] text-[12.5px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer whitespace-nowrap shadow-[0_2px_8px_rgba(15,23,42,0.04)]"
+                >
+                  <BookOpen className="w-4 h-4 text-[var(--hb-primary)] shrink-0" />
+                  <span>منابع و سوالات این درس در درس‌بان</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1234,6 +1248,17 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
               <Download className="w-3.5 h-3.5" />
               <span>فایل نمونه اکسل</span>
             </button>
+            {onOpenMaterials && (
+              <button
+                type="button"
+                onClick={onOpenMaterials}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[var(--hb-soft-border)] text-[var(--hb-primary-text)] text-[12px] font-semibold hover:bg-[var(--hb-soft-4)] cursor-pointer transition"
+                title="مشاهده جزوه‌ها، پاورپوینت‌ها و سوالات این درس در درس‌بان"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>منابع و سوالات درس</span>
+              </button>
+            )}
           </div>
         </>
       )}

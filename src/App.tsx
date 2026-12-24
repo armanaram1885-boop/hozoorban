@@ -5,8 +5,12 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowLeftRight,
+  Award,
   BarChart2,
   Bell,
+  BookOpen,
+  Building2,
+  CalendarDays,
   CalendarRange,
   Check,
   ChevronLeft,
@@ -19,10 +23,12 @@ import {
   GraduationCap,
   Home,
   Info,
+  LayoutGrid,
   Lock,
   MoreVertical,
   Palette,
   Pencil,
+  Presentation,
   Settings,
   Share2,
   Shield,
@@ -57,6 +63,11 @@ import {
   loadFacultyPointsState,
   saveFacultyPointsState,
 } from './data/pointsStore';
+import { loadScheduleEvents, saveScheduleEvents } from './data/scheduleStore';
+import {
+  exportAllAttachmentsAsBase64,
+  importAttachmentsFromBase64,
+} from './utils/fileDb';
 import {
   AppModule,
   AppSettings,
@@ -65,6 +76,7 @@ import {
   FacultyPointsState,
   HozorbanDatabaseState,
   MaterialsState,
+  ScheduleEventItem,
   SessionType,
   Student,
 } from './types';
@@ -123,6 +135,7 @@ import { LockScreen } from './components/LockScreen';
 import { EstadyarHubScreen } from './components/EstadyarHubScreen';
 import { MaterialsScreen } from './components/MaterialsScreen';
 import { FacultyPointsScreen } from './components/FacultyPointsScreen';
+import { ScheduleScreen } from './components/ScheduleScreen';
 
 type Page = 'home' | 'course' | 'students' | 'student-detail' | 'reports';
 
@@ -131,6 +144,10 @@ export function App() {
   const [db, setDb] = useState<HozorbanDatabaseState>(() => loadDatabase());
   const [materialsState, setMaterialsState] = useState<MaterialsState>(() => loadMaterialsState());
   const [pointsState, setPointsState] = useState<FacultyPointsState>(() => loadFacultyPointsState());
+  const [scheduleEvents, setScheduleEvents] = useState<ScheduleEventItem[]>(() =>
+    loadScheduleEvents(),
+  );
+  const [materialsInitialCourseId, setMaterialsInitialCourseId] = useState<number | null>(null);
   const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
   const [locked, setLocked] = useState<boolean>(() => loadAppSettings().pinEnabled);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
@@ -147,6 +164,10 @@ export function App() {
   useEffect(() => {
     saveFacultyPointsState(pointsState);
   }, [pointsState]);
+
+  useEffect(() => {
+    saveScheduleEvents(scheduleEvents);
+  }, [scheduleEvents]);
 
   useEffect(() => {
     saveAppSettings(settings);
@@ -263,7 +284,7 @@ export function App() {
   const [showAboutDialog, setShowAboutDialog] = useState(false);
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
   const [settingsSection, setSettingsSection] = useState<
-    'menu' | 'term' | 'promotion' | 'appearance' | 'reminder' | 'security' | 'backup'
+    'menu' | 'profile' | 'term' | 'promotion' | 'appearance' | 'reminder' | 'security' | 'backup'
   >('menu');
   const [pinInput, setPinInput] = useState('');
   const [pinConfirm, setPinConfirm] = useState('');
@@ -313,6 +334,7 @@ export function App() {
 
   const excelInputRef = useRef<HTMLInputElement>(null);
   const backupInputRef = useRef<HTMLInputElement>(null);
+  const universityLogoInputRef = useRef<HTMLInputElement>(null);
   const handleBackPressRef = useRef<(isNative: boolean) => void>(() => {});
   const webGuardPushedRef = useRef(false);
 
@@ -760,9 +782,21 @@ export function App() {
     }
   };
 
-  const applyBackupText = (text: string) => {
-    const { state, summary, settings: restoredSettings } = parseBackupFileText(text);
+  const applyBackupText = async (text: string) => {
+    const { state, summary, settings: restoredSettings, extras } = parseBackupFileText(text);
     setDb(state);
+    if (extras.materialsState) {
+      setMaterialsState(extras.materialsState);
+    }
+    if (extras.pointsState) {
+      setPointsState(extras.pointsState);
+    }
+    if (extras.scheduleEvents) {
+      setScheduleEvents(extras.scheduleEvents);
+    }
+    if (extras.attachments && extras.attachments.length > 0) {
+      await importAttachmentsFromBase64(extras.attachments);
+    }
     if (restoredSettings) {
       setSettings((prev) => ({
         ...prev,
@@ -773,6 +807,21 @@ export function App() {
           ? { reminderMinutesBefore: restoredSettings.reminderMinutesBefore }
           : {}),
         ...(isValidThemeId(restoredSettings.theme) ? { theme: restoredSettings.theme } : {}),
+        ...(typeof restoredSettings.activeTerm === 'string'
+          ? { activeTerm: restoredSettings.activeTerm }
+          : {}),
+        ...(typeof restoredSettings.promotionDate === 'string'
+          ? { promotionDate: restoredSettings.promotionDate }
+          : {}),
+        ...(typeof restoredSettings.professorName === 'string'
+          ? { professorName: restoredSettings.professorName }
+          : {}),
+        ...(typeof restoredSettings.universityName === 'string'
+          ? { universityName: restoredSettings.universityName }
+          : {}),
+        ...(typeof restoredSettings.universityLogoDataUrl === 'string'
+          ? { universityLogoDataUrl: restoredSettings.universityLogoDataUrl }
+          : {}),
       }));
     }
     setAttendanceDirty(false);
@@ -806,7 +855,7 @@ export function App() {
     try {
       const text = await readSavedBackupFileText(file);
       setShowRestoreConfirm(false);
-      applyBackupText(text);
+      await applyBackupText(text);
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : '';
       setShowRestoreConfirm(false);
@@ -823,7 +872,7 @@ export function App() {
         const res = await openBackupFileFromSameLocation();
         if (res.status === 'picked') {
           setShowRestoreConfirm(false);
-          applyBackupText(res.text);
+          await applyBackupText(res.text);
           return;
         }
         if (res.status === 'cancelled') {
@@ -849,7 +898,7 @@ export function App() {
 
     try {
       const text = await file.text();
-      applyBackupText(text);
+      await applyBackupText(text);
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : '';
       setMessage(`بازیابی ناموفق بود و داده‌های فعلی تغییری نکردند: ${errMsg}`);
@@ -923,33 +972,72 @@ export function App() {
 
         {/* Clean TopAppBar blending over mint header curve (hidden on Course Overview which has its own themed header card) */}
         {!(module === 'hozorban' && page === 'course' && !activeSession && selectedCourse) && (
-        <header className="sticky top-0 z-30 min-h-[62px] px-4 py-1.5 bg-white/55 backdrop-blur-md flex items-center justify-between text-[#0F172A] shrink-0">
+        <header
+          className={
+            module === 'hub'
+              ? 'sticky top-0 z-40 min-h-[84px] px-4 py-3 rounded-b-[26px] bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-b border-[var(--hb-soft-border)] shadow-[0_10px_28px_-12px_rgba(15,23,42,0.16)] flex items-center justify-between gap-2.5 text-[#0F172A] shrink-0'
+              : 'sticky top-0 z-30 min-h-[62px] px-3.5 py-1.5 bg-transparent flex items-center justify-between gap-2 text-[#0F172A] shrink-0'
+          }
+        >
           {module === 'hub' ? (
             <>
-              <div className="flex items-center gap-2.5 select-none">
-                <div className="w-10 h-10 rounded-[13px] bg-[var(--hb-primary)] text-white flex items-center justify-center shrink-0 shadow-sm">
-                  <GraduationCap className="w-5.5 h-5.5" strokeWidth={2.2} />
+              {/* Subtle theme accent line along bottom edge of header */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-0 inset-x-10 h-[2.5px] rounded-full bg-gradient-to-l from-transparent via-[var(--hb-primary)]/45 to-transparent"
+              />
+              <div className="flex items-center gap-3 min-w-0 flex-1 select-none">
+                {/* Sculpted Professor Emblem Badge */}
+                <div className="relative w-[56px] h-[56px] rounded-[18px] bg-gradient-to-br from-[var(--hb-primary)] via-[var(--hb-primary-dark)] to-[var(--hb-hero-bg)] flex items-center justify-center shrink-0 p-1.5 shadow-[0_9px_22px_-6px_rgba(15,23,42,0.32)] ring-1 ring-inset ring-amber-200/40 overflow-hidden">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-4 -right-4 w-12 h-12 rounded-full bg-white/22 blur-[6px]"
+                  />
+                  <img
+                    src="/estadyar-logo.png"
+                    alt="استادیار"
+                    referrerPolicy="no-referrer"
+                    className="relative z-10 w-full h-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.22)]"
+                  />
                 </div>
-                <h1 className="text-[22px] leading-tight font-extrabold text-[#0F6A52] tracking-tight">
-                  استادیار
-                </h1>
+
+                <div className="min-w-0 flex flex-col justify-center">
+                  <h1 className="text-[23px] leading-none font-extrabold text-[var(--hb-primary-text)] tracking-tight">
+                    استادیار
+                  </h1>
+                  <p className="text-[12px] font-semibold text-slate-600 dark:text-slate-300 mt-1.5 leading-none truncate">
+                    همراه هوشمند استاد
+                  </p>
+                </div>
               </div>
 
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <PWAInstallButton />
                 <div className="relative flex justify-end">
                   <button
                     type="button"
                     aria-label="گزینه‌ها"
                     onClick={() => setMenuOpen((o) => !o)}
-                    className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
+                    className="w-8 h-8 rounded-[10px] bg-white/80 dark:bg-slate-800/80 hover:bg-[var(--hb-soft-4)] border border-[var(--hb-soft-border)]/80 shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center text-slate-600 dark:text-slate-200 hover:text-[var(--hb-primary-text)] cursor-pointer transition"
                   >
-                    <MoreVertical className="w-5 h-5" />
+                    <MoreVertical className="w-4 h-4" strokeWidth={1.9} />
                   </button>
                   {menuOpen && (
                     <>
                       <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-                      <div className="absolute left-0 top-11 w-52 rounded-2xl bg-white text-[#0F172A] shadow-xl py-1.5 z-50 border border-slate-100 overflow-hidden">
+                      <div className="absolute left-0 top-10 w-56 rounded-2xl bg-white text-[#0F172A] shadow-xl py-1.5 z-50 border border-slate-100 overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setModule('schedule');
+                          }}
+                          className="w-full text-right px-4 py-3 text-[14px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
+                        >
+                          <CalendarDays className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
+                          <span>برنامه هفتگی و یادآورها</span>
+                        </button>
+                        <div className="mx-3 border-t border-slate-100" />
                         <button
                           type="button"
                           onClick={() => {
@@ -959,7 +1047,7 @@ export function App() {
                             setSettingsSection('menu');
                             setShowSettingsDialog(true);
                           }}
-                          className="w-full text-right px-4 py-3 text-[14.5px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
+                          className="w-full text-right px-4 py-3 text-[14px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
                         >
                           <Settings className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
                           <span>تنظیمات</span>
@@ -971,7 +1059,7 @@ export function App() {
                             setMenuOpen(false);
                             setShowAboutDialog(true);
                           }}
-                          className="w-full text-right px-4 py-3 text-[14.5px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
+                          className="w-full text-right px-4 py-3 text-[14px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
                         >
                           <Info className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
                           <span>درباره سازنده</span>
@@ -1002,6 +1090,21 @@ export function App() {
               <div className="min-w-[40px]" />
               <h1 className="text-[18.5px] font-extrabold text-[#0F172A] truncate px-2 text-center">
                 رتبه‌بان
+              </h1>
+              <button
+                type="button"
+                aria-label="بازگشت به استادیار"
+                onClick={requestBack}
+                className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+            </>
+          ) : module === 'schedule' ? (
+            <>
+              <div className="min-w-[40px]" />
+              <h1 className="text-[18px] font-extrabold text-[#0F172A] truncate px-2 text-center">
+                برنامه هفتگی و یادآورها
               </h1>
               <button
                 type="button"
@@ -1296,6 +1399,8 @@ export function App() {
                   setNavOrigin('home');
                   setSelectedCourseId(0);
                   setActiveSessionId(null);
+                } else if (target === 'materials') {
+                  setMaterialsInitialCourseId(null);
                 }
                 setModule(target);
               }}
@@ -1306,6 +1411,10 @@ export function App() {
             <MaterialsScreen
               courses={allCourses}
               activeTerm={settings.activeTerm}
+              initialCourseId={materialsInitialCourseId}
+              professorName={settings.professorName}
+              universityName={settings.universityName}
+              universityLogoSrc={settings.universityLogoDataUrl || '/university-logo.png'}
               state={materialsState}
               onChange={setMaterialsState}
               onNotify={(msg) => setMessage(msg)}
@@ -1315,11 +1424,28 @@ export function App() {
           {module === 'points' && (
             <FacultyPointsScreen
               promotionDate={settings.promotionDate}
+              professorName={settings.professorName}
+              universityName={settings.universityName}
+              universityLogoSrc={settings.universityLogoDataUrl || '/university-logo.png'}
               state={pointsState}
               onChange={setPointsState}
               onOpenPromotionSettings={() => {
                 setSettingsSection('promotion');
                 setShowSettingsDialog(true);
+              }}
+              onNotify={(msg) => setMessage(msg)}
+            />
+          )}
+
+          {module === 'schedule' && (
+            <ScheduleScreen
+              courses={courses}
+              events={scheduleEvents}
+              promotionDate={settings.promotionDate}
+              onChangeEvents={setScheduleEvents}
+              onOpenCourse={(courseId) => {
+                setModule('hozorban');
+                handleOpenCourse(courseId);
               }}
               onNotify={(msg) => setMessage(msg)}
             />
@@ -1408,6 +1534,12 @@ export function App() {
                 setCourseMaxAbsences(String(selectedCourse.maxAbsences ?? 3));
                 setCourseActiveEdit(selectedCourse.isActive);
                 setShowEditCourseDialog(true);
+              }}
+              onOpenMaterials={() => {
+                guarded(() => {
+                  setMaterialsInitialCourseId(selectedCourse.id);
+                  setModule('materials');
+                });
               }}
               onEditStudent={openEditStudentDialog}
               onRemoveStudent={(s) =>
@@ -1643,6 +1775,113 @@ export function App() {
             </button>
           </nav>
         </div>
+        )}
+
+        {/* Estadyar Super-App Bottom Navigation Bar */}
+        {module !== 'hozorban' && (
+          <div className="sticky bottom-0 z-30 shrink-0 pointer-events-none">
+            <nav className="pointer-events-auto h-[62px] px-2 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-t-[24px] border-t border-[var(--hb-soft-border)] shadow-[0_-6px_24px_rgba(15,23,42,0.06)] grid grid-cols-5 items-center">
+              <button
+                type="button"
+                onClick={() => setModule('hub')}
+                className={`relative flex flex-col items-center justify-center gap-0.5 h-full cursor-pointer transition-colors ${
+                  module === 'hub'
+                    ? 'text-[var(--hb-primary-text)]'
+                    : 'text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200'
+                }`}
+              >
+                {module === 'hub' && (
+                  <span className="absolute top-0 w-9 h-[3px] rounded-full bg-[var(--hb-primary)]" />
+                )}
+                <span className={`px-3 py-1 rounded-xl transition-colors ${module === 'hub' ? 'bg-[var(--hb-soft-3)]' : ''}`}>
+                  <LayoutGrid className="w-4.5 h-4.5" strokeWidth={module === 'hub' ? 2.4 : 1.85} />
+                </span>
+                <span className={`text-[10px] leading-none whitespace-nowrap ${module === 'hub' ? 'font-extrabold' : 'font-medium'}`}>
+                  خانه
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPage('home');
+                  setNavOrigin('home');
+                  setSelectedCourseId(0);
+                  setActiveSessionId(null);
+                  setModule('hozorban');
+                }}
+                className="relative flex flex-col items-center justify-center gap-0.5 h-full text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer transition-colors"
+              >
+                <span className="px-3 py-1 rounded-xl">
+                  <Presentation className="w-4.5 h-4.5" strokeWidth={1.85} />
+                </span>
+                <span className="text-[10px] leading-none font-medium whitespace-nowrap">
+                  حضوربان
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMaterialsInitialCourseId(null);
+                  setModule('materials');
+                }}
+                className={`relative flex flex-col items-center justify-center gap-0.5 h-full cursor-pointer transition-colors ${
+                  module === 'materials'
+                    ? 'text-[var(--hb-primary-text)]'
+                    : 'text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200'
+                }`}
+              >
+                {module === 'materials' && (
+                  <span className="absolute top-0 w-9 h-[3px] rounded-full bg-[var(--hb-primary)]" />
+                )}
+                <span className={`px-3 py-1 rounded-xl transition-colors ${module === 'materials' ? 'bg-[var(--hb-soft-3)]' : ''}`}>
+                  <BookOpen className="w-4.5 h-4.5" strokeWidth={module === 'materials' ? 2.4 : 1.85} />
+                </span>
+                <span className={`text-[10px] leading-none whitespace-nowrap ${module === 'materials' ? 'font-extrabold' : 'font-medium'}`}>
+                  درس‌بان
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setModule('points')}
+                className={`relative flex flex-col items-center justify-center gap-0.5 h-full cursor-pointer transition-colors ${
+                  module === 'points'
+                    ? 'text-[var(--hb-primary-text)]'
+                    : 'text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200'
+                }`}
+              >
+                {module === 'points' && (
+                  <span className="absolute top-0 w-9 h-[3px] rounded-full bg-[var(--hb-primary)]" />
+                )}
+                <span className={`px-3 py-1 rounded-xl transition-colors ${module === 'points' ? 'bg-[var(--hb-soft-3)]' : ''}`}>
+                  <Award className="w-4.5 h-4.5" strokeWidth={module === 'points' ? 2.4 : 1.85} />
+                </span>
+                <span className={`text-[10px] leading-none whitespace-nowrap ${module === 'points' ? 'font-extrabold' : 'font-medium'}`}>
+                  رتبه‌بان
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPinInput('');
+                  setPinConfirm('');
+                  setSettingsSection('menu');
+                  setShowSettingsDialog(true);
+                }}
+                className="relative flex flex-col items-center justify-center gap-0.5 h-full text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer transition-colors"
+              >
+                <span className="px-3 py-1 rounded-xl">
+                  <Settings className="w-4.5 h-4.5" strokeWidth={1.85} />
+                </span>
+                <span className="text-[10px] leading-none font-medium whitespace-nowrap">
+                  تنظیمات
+                </span>
+              </button>
+            </nav>
+          </div>
         )}
 
         {/* Dialog: New Course */}
@@ -2570,8 +2809,9 @@ export function App() {
         >
           <div className="flex flex-col gap-3">
             <p className="text-[13.5px] text-gray-700 leading-relaxed">
-              فایل پشتیبان شامل همه‌ی کلاس‌ها، دانشجویان، جلسات و سوابق حضور و غیاب است. محل
-              ذخیره‌سازی فایل را انتخاب کنید:
+              فایل پشتیبان یکپارچه شامل همه‌ی بخش‌های <strong>استادیار</strong> (حضوربان، درس‌بان،
+              رتبه‌بان، برنامه هفتگی، فایل‌های پیوست و تنظیمات) است. محل ذخیره‌سازی را
+              انتخاب کنید:
             </p>
 
             <button
@@ -2580,15 +2820,30 @@ export function App() {
               onClick={async () => {
                 setBackupBusy(true);
                 try {
-                  const res = await saveBackupWithLocationPicker(db, {
-                    reminderEnabled: settings.reminderEnabled,
-                    reminderMinutesBefore: settings.reminderMinutesBefore,
-                    theme: settings.theme ?? 'emerald',
-                  });
+                  const attachments = await exportAllAttachmentsAsBase64();
+                  const res = await saveBackupWithLocationPicker(
+                    db,
+                    {
+                      reminderEnabled: settings.reminderEnabled,
+                      reminderMinutesBefore: settings.reminderMinutesBefore,
+                      theme: settings.theme ?? 'emerald',
+                      activeTerm: settings.activeTerm,
+                      promotionDate: settings.promotionDate,
+                      professorName: settings.professorName,
+                      universityName: settings.universityName,
+                      universityLogoDataUrl: settings.universityLogoDataUrl,
+                    },
+                    {
+                      materialsState,
+                      pointsState,
+                      scheduleEvents,
+                      attachments,
+                    },
+                  );
                   setShowBackupDialog(false);
                   if (res.status === 'saved') {
                     setMessage(
-                      `فایل پشتیبان (${res.filename}) آماده شد و در محل انتخابی شما ذخیره یا ارسال گردید.`,
+                      `فایل پشتیبان کامل استادیار (${res.filename}) آماده شد و در محل انتخابی شما ذخیره یا ارسال گردید.`,
                     );
                   }
                 } catch (err) {
@@ -2611,13 +2866,28 @@ export function App() {
                 onClick={async () => {
                   setBackupBusy(true);
                   try {
-                    const savedPath = await saveBackupToDocumentsFolder(db, {
-                      reminderEnabled: settings.reminderEnabled,
-                      reminderMinutesBefore: settings.reminderMinutesBefore,
-                      theme: settings.theme ?? 'emerald',
-                    });
+                    const attachments = await exportAllAttachmentsAsBase64();
+                    const savedPath = await saveBackupToDocumentsFolder(
+                      db,
+                      {
+                        reminderEnabled: settings.reminderEnabled,
+                        reminderMinutesBefore: settings.reminderMinutesBefore,
+                        theme: settings.theme ?? 'emerald',
+                        activeTerm: settings.activeTerm,
+                        promotionDate: settings.promotionDate,
+                        professorName: settings.professorName,
+                        universityName: settings.universityName,
+                        universityLogoDataUrl: settings.universityLogoDataUrl,
+                      },
+                      {
+                        materialsState,
+                        pointsState,
+                        scheduleEvents,
+                        attachments,
+                      },
+                    );
                     setShowBackupDialog(false);
-                    setMessage(`فایل پشتیبان با موفقیت در مسیر «${savedPath}» ذخیره شد.`);
+                    setMessage(`فایل پشتیبان کامل با موفقیت در مسیر «${savedPath}» ذخیره شد.`);
                   } catch (err) {
                     const msg = err instanceof Error ? err.message : '';
                     setMessage(`ذخیره در حافظه گوشی ناموفق بود${msg ? `: ${msg}` : '.'}`);
@@ -2633,7 +2903,7 @@ export function App() {
             )}
 
             <div className="rounded-xl bg-[#F5F6F8] px-3 py-2.5 text-[12px] text-gray-600 leading-relaxed border border-gray-200/70">
-              سامانه مدیریت حضور و غیاب کلاس‌های دانشجویی «حضوربان» — طراحی و ساخت: دکتر فیض افرا
+              سوابق قدیمی‌تر حضوربان نیز همچنان در بخش بازیابی پشتیبانی می‌شوند.
             </div>
           </div>
         </ModalDialog>
@@ -2848,19 +3118,21 @@ export function App() {
             setSettingsSection('menu');
           }}
           title={
-            settingsSection === 'term'
-              ? 'نیمسال تحصیلی'
-              : settingsSection === 'promotion'
-                ? 'انتخاب سال ترفیع'
-                : settingsSection === 'appearance'
-                  ? 'تنظیمات ظاهری'
-                  : settingsSection === 'reminder'
-                    ? 'یادآور شروع کلاس'
-                    : settingsSection === 'security'
-                      ? 'رمز عبور و امنیت'
-                      : settingsSection === 'backup'
-                        ? 'پشتیبان‌گیری و بازیابی'
-                        : 'تنظیمات'
+            settingsSection === 'profile'
+              ? 'مشخصات استاد و دانشگاه'
+              : settingsSection === 'term'
+                ? 'نیمسال تحصیلی'
+                : settingsSection === 'promotion'
+                  ? 'انتخاب سال ترفیع'
+                  : settingsSection === 'appearance'
+                    ? 'تنظیمات ظاهری'
+                    : settingsSection === 'reminder'
+                      ? 'یادآور شروع کلاس'
+                      : settingsSection === 'security'
+                        ? 'رمز عبور و امنیت'
+                        : settingsSection === 'backup'
+                          ? 'پشتیبان‌گیری و بازیابی'
+                          : 'تنظیمات'
           }
           actions={
             settingsSection !== 'menu' ? (
@@ -2887,6 +3159,26 @@ export function App() {
         >
           {settingsSection === 'menu' && (
             <div className="flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={() => setSettingsSection('profile')}
+                className="w-full rounded-2xl bg-[#F8FAFC] hover:bg-[#F0FDFA] border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-right"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#DCF5EC] text-[#0F6A52] flex items-center justify-center shrink-0">
+                    <Building2 className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[14.5px] font-bold text-[#0F172A]">مشخصات استاد و دانشگاه</p>
+                    <p className="text-[12px] text-slate-500 truncate">
+                      {settings.universityName?.trim() || 'دانشگاه حضرت معصومه (س)'}
+                      {settings.professorName?.trim() ? ` · ${settings.professorName.trim()}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <ChevronLeft className="w-4.5 h-4.5 text-slate-400 shrink-0" />
+              </button>
+
               <button
                 type="button"
                 onClick={() => setSettingsSection('term')}
@@ -3013,6 +3305,129 @@ export function App() {
                 </div>
                 <ChevronLeft className="w-4.5 h-4.5 text-slate-400 shrink-0" />
               </button>
+
+              <div className="pt-2 mt-1 border-t border-slate-200/70">
+                <p className="text-[11.5px] font-bold text-slate-500 px-1 mb-2">
+                  ابزارهای تکمیلی
+                </p>
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSettingsDialog(false);
+                      setSettingsSection('menu');
+                      setModule('schedule');
+                    }}
+                    className="w-full rounded-2xl bg-[#F8FAFC] hover:bg-[#F0FDFA] border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-right"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#DCF5EC] text-[#0F6A52] flex items-center justify-center shrink-0">
+                        <CalendarDays className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[14.5px] font-bold text-[#0F172A]">برنامه هفتگی و یادآورها</p>
+                        <p className="text-[12px] text-slate-500 truncate tabular-nums">
+                          {scheduleEvents.length > 0
+                            ? `${toPersianDigits(scheduleEvents.length)} رویداد ثبت‌شده`
+                            : 'زمان‌بندی کلاس‌ها، امتحانات و دفاع‌ها'}
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronLeft className="w-4.5 h-4.5 text-slate-400 shrink-0" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {settingsSection === 'profile' && (
+            <div className="flex flex-col gap-3">
+              <p className="text-[13px] text-slate-500 leading-relaxed">
+                این مشخصات و لوگوی دانشگاه به‌صورت پیش‌فرض روی برگه‌های امتحان رسمی (درس‌بان) و گزارش‌های PDF ارتقا (رتبه‌بان) درج می‌شوند.
+              </p>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-[12.5px] font-bold text-slate-700">نام استاد</label>
+                <input
+                  type="text"
+                  value={settings.professorName ?? ''}
+                  onChange={(e) =>
+                    setSettings((prev) => ({ ...prev, professorName: e.target.value }))
+                  }
+                  placeholder="مثلاً: دکتر ..."
+                  className="w-full h-11 px-3.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-[14px] text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-[12.5px] font-bold text-slate-700">نام دانشگاه</label>
+                <input
+                  type="text"
+                  value={settings.universityName ?? ''}
+                  onChange={(e) =>
+                    setSettings((prev) => ({ ...prev, universityName: e.target.value }))
+                  }
+                  placeholder="دانشگاه حضرت معصومه (س)"
+                  className="w-full h-11 px-3.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-[14px] text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                />
+              </div>
+
+              <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-3 flex items-center gap-3">
+                <img
+                  src={settings.universityLogoDataUrl || '/university-logo.png'}
+                  alt="لوگوی دانشگاه"
+                  className="w-14 h-14 object-contain rounded-xl bg-white p-1.5 border border-slate-200 shrink-0"
+                />
+                <div className="flex flex-col gap-1.5 min-w-0 flex-1">
+                  <p className="text-[12.5px] font-bold text-[#0F172A]">لوگوی سربرگ دانشگاه</p>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <input
+                      ref={universityLogoInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        if (file.size > 2 * 1024 * 1024) {
+                          setMessage('حجم تصویر لوگو نباید بیشتر از ۲ مگابایت باشد.');
+                          return;
+                        }
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            setSettings((prev) => ({
+                              ...prev,
+                              universityLogoDataUrl: reader.result as string,
+                            }));
+                            setMessage('لوگوی جدید دانشگاه ذخیره شد.');
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => universityLogoInputRef.current?.click()}
+                      className="px-3 py-1.5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-[12px] font-bold cursor-pointer transition"
+                    >
+                      تغییر لوگو
+                    </button>
+                    {settings.universityLogoDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSettings((prev) => ({ ...prev, universityLogoDataUrl: '' }))
+                        }
+                        className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 text-[12px] font-semibold hover:bg-slate-50 cursor-pointer transition"
+                      >
+                        بازگشت به پیش‌فرض
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 

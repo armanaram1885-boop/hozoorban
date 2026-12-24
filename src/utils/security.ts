@@ -40,6 +40,19 @@ export function loadAppSettings(): AppSettings {
         typeof parsed.promotionDate === 'string' && parsed.promotionDate.trim().length > 0
           ? parsed.promotionDate.trim()
           : undefined,
+      professorName:
+        typeof parsed.professorName === 'string' && parsed.professorName.trim().length > 0
+          ? parsed.professorName.trim()
+          : undefined,
+      universityName:
+        typeof parsed.universityName === 'string' && parsed.universityName.trim().length > 0
+          ? parsed.universityName.trim()
+          : undefined,
+      universityLogoDataUrl:
+        typeof parsed.universityLogoDataUrl === 'string' &&
+        parsed.universityLogoDataUrl.startsWith('data:image/')
+          ? parsed.universityLogoDataUrl
+          : undefined,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

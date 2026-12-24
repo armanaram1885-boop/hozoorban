@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  CheckSquare,
   Copy,
   Download,
   ExternalLink,
@@ -12,7 +13,9 @@ import {
   Pencil,
   Plus,
   Presentation,
+  Printer,
   Search,
+  Square,
   Trash2,
   X,
 } from 'lucide-react';
@@ -42,10 +45,19 @@ import {
 import { jalaliToMillis, normalizeDigits, persianDate, toPersianDigits } from '../utils/persian';
 import { ModalDialog } from './CommonUI';
 import { DateField, JalaliDatePickerDialog } from './JalaliDatePicker';
+import {
+  buildExamPaperHtml,
+  downloadHtmlDocument,
+  triggerHtmlPrint,
+} from '../utils/printTemplates';
 
 interface MaterialsScreenProps {
   courses: Course[];
   activeTerm?: string;
+  initialCourseId?: number | null;
+  professorName?: string;
+  universityName?: string;
+  universityLogoSrc?: string;
   state: MaterialsState;
   onChange: (updater: (prev: MaterialsState) => MaterialsState) => void;
   onNotify: (msg: string) => void;
@@ -95,16 +107,48 @@ const EXAM_TAG_LABEL: Record<QuestionExamTag, string> = {
 export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
   courses,
   activeTerm,
+  initialCourseId,
+  professorName,
+  universityName,
+  universityLogoSrc,
   state,
   onChange,
   onNotify,
 }) => {
   const [tab, setTab] = useState<'materials' | 'questions'>('materials');
   const [search, setSearch] = useState('');
-  const [courseFilter, setCourseFilter] = useState<string>('all');
+  const [courseFilter, setCourseFilter] = useState<string>(
+    initialCourseId ? String(initialCourseId) : 'all',
+  );
   const [kindFilter, setKindFilter] = useState<'all' | MaterialKind>('all');
   const [qKindFilter, setQKindFilter] = useState<'all' | QuestionKind>('all');
   const [revealedAnswers, setRevealedAnswers] = useState<Record<number, boolean>>({});
+  const [selectedQuestionIds, setSelectedQuestionIds] = useState<number[]>([]);
+  const [showExamModal, setShowExamModal] = useState(false);
+  const [examTitle, setExamTitle] = useState(
+    `امتحان پایان ${activeTerm ? activeTerm : 'نیمسال اول سال تحصیلی ۱۴۰۶–۱۴۰۵'}`,
+  );
+  const [examCourseName, setExamCourseName] = useState('');
+  const [examMajor, setExamMajor] = useState('');
+  const [examProfessor, setExamProfessor] = useState(professorName || '');
+  const [examDate, setExamDate] = useState(() => persianDate(Date.now()));
+  const [examDuration, setExamDuration] = useState('۹۰ دقیقه');
+  const [examAllowedItems, setExamAllowedItems] = useState('ندارد');
+  const [examIncludeKey, setExamIncludeKey] = useState(true);
+  const [examShowLines, setExamShowLines] = useState(true);
+  const [examShowPoints, setExamShowPoints] = useState(true);
+
+  useEffect(() => {
+    if (initialCourseId) {
+      setCourseFilter(String(initialCourseId));
+    }
+  }, [initialCourseId]);
+
+  useEffect(() => {
+    if (professorName && !examProfessor) {
+      setExamProfessor(professorName);
+    }
+  }, [professorName, examProfessor]);
 
   // Material modal state
   const [showMaterialModal, setShowMaterialModal] = useState(false);
@@ -157,6 +201,9 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
       } else if (showMaterialModal) {
         ev.preventDefault();
         setShowMaterialModal(false);
+      } else if (showExamModal) {
+        ev.preventDefault();
+        setShowExamModal(false);
       } else if (showQuestionModal) {
         ev.preventDefault();
         setShowQuestionModal(false);
@@ -164,7 +211,7 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
     };
     window.addEventListener('hozorban-close-modal', onCloseModal);
     return () => window.removeEventListener('hozorban-close-modal', onCloseModal);
-  }, [showDatePicker, pendingDelete, showMaterialModal, showQuestionModal]);
+  }, [showDatePicker, pendingDelete, showMaterialModal, showExamModal, showQuestionModal]);
 
   const courseNameMap = useMemo(() => {
     const map = new Map<number, string>();
@@ -401,7 +448,7 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col px-4 pt-3 pb-24 gap-3.5">
+    <div className="flex-1 flex flex-col px-4 pt-3 pb-36 gap-3.5">
       {/* Segmented Tabs */}
       <div className="grid grid-cols-2 gap-1 p-1 rounded-[16px] bg-slate-200/70">
         <button
@@ -684,19 +731,93 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">
+          {/* Official Exam Paper Generator Toolbar */}
+          <div className="rounded-[15px] bg-[var(--hb-soft-3)] border border-[var(--hb-soft-border)] px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => {
+                const allIds = filteredQuestions.map((q) => q.id);
+                const allSelected = allIds.every((id) => selectedQuestionIds.includes(id));
+                setSelectedQuestionIds(allSelected ? [] : allIds);
+              }}
+              className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[#0F172A] cursor-pointer"
+            >
+              {filteredQuestions.every((q) => selectedQuestionIds.includes(q.id)) ? (
+                <CheckSquare className="w-4 h-4 text-[var(--hb-primary)]" />
+              ) : (
+                <Square className="w-4 h-4 text-slate-400" />
+              )}
+              <span>
+                {selectedQuestionIds.length > 0
+                  ? `${toPersianDigits(selectedQuestionIds.length)} سوال انتخاب شده`
+                  : 'انتخاب همه سوالات'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const chosenCourse =
+                  courseFilter !== 'all'
+                    ? courses.find((c) => String(c.id) === courseFilter)
+                    : undefined;
+                if (chosenCourse) {
+                  setExamCourseName(chosenCourse.title);
+                } else if (!examCourseName) {
+                  setExamCourseName(
+                    courseNameMap.get(
+                      (selectedQuestionIds.length > 0
+                        ? state.questions.find((q) => q.id === selectedQuestionIds[0])
+                        : filteredQuestions[0]
+                      )?.courseId ?? 0,
+                    ) ?? '',
+                  );
+                }
+                if (selectedQuestionIds.length === 0) {
+                  setSelectedQuestionIds(filteredQuestions.map((q) => q.id));
+                }
+                setExamProfessor(professorName || examProfessor);
+                setShowExamModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[var(--hb-primary)] text-white text-[12px] font-bold hover:bg-[var(--hb-primary-dark)] cursor-pointer transition"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>ساخت برگه امتحان</span>
+            </button>
+          </div>
+
           {filteredQuestions.map((item, idx) => {
             const courseTitle = item.courseId ? courseNameMap.get(item.courseId) : undefined;
             const showAns = Boolean(revealedAnswers[item.id]);
+            const isSelected = selectedQuestionIds.includes(item.id);
             return (
               <div
                 key={item.id}
-                className="rounded-[18px] bg-white border border-slate-200/80 p-3.5 flex flex-col gap-2.5 shadow-[0_1px_8px_rgba(15,23,42,0.03)]"
+                className={`rounded-[18px] bg-white border p-3.5 flex flex-col gap-2.5 shadow-[0_1px_8px_rgba(15,23,42,0.03)] transition-colors ${
+                  isSelected ? 'border-[var(--hb-primary)] ring-1 ring-[var(--hb-primary)]/20' : 'border-slate-200/80'
+                }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[11.5px] text-slate-500 tabular-nums">
-                    <span className="font-bold text-[var(--hb-primary-text)]">
-                      سوال {toPersianDigits(idx + 1)}
-                    </span>
+                    <button
+                      type="button"
+                      aria-label="انتخاب سوال برای برگه امتحان"
+                      onClick={() =>
+                        setSelectedQuestionIds((prev) =>
+                          prev.includes(item.id)
+                            ? prev.filter((id) => id !== item.id)
+                            : [...prev, item.id],
+                        )
+                      }
+                      className="inline-flex items-center gap-1 font-bold text-[var(--hb-primary-text)] cursor-pointer ml-1"
+                    >
+                      {isSelected ? (
+                        <CheckSquare className="w-4 h-4 text-[var(--hb-primary)]" />
+                      ) : (
+                        <Square className="w-4 h-4 text-slate-400" />
+                      )}
+                      <span>سوال {toPersianDigits(idx + 1)}</span>
+                    </button>
                     <span aria-hidden="true">·</span>
                     <span>{QUESTION_KIND_LABEL[item.kind]}</span>
                     <span aria-hidden="true">·</span>
@@ -791,7 +912,7 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
       <button
         type="button"
         onClick={() => (tab === 'materials' ? openNewMaterial('handout') : openNewQuestion())}
-        className="fixed bottom-5 left-1/2 -translate-x-1/2 z-30 h-[48px] px-5 rounded-[16px] bg-[var(--hb-primary)] hover:bg-[var(--hb-primary-dark)] text-white text-[13.5px] font-bold shadow-[0_6px_20px_rgba(15,23,42,0.22)] flex items-center gap-2 cursor-pointer whitespace-nowrap active:scale-[0.98] transition-transform"
+        className="fixed bottom-[84px] left-1/2 -translate-x-1/2 z-20 h-[46px] px-5 rounded-[16px] bg-[var(--hb-primary)] hover:bg-[var(--hb-primary-dark)] text-white text-[13.5px] font-bold shadow-[0_6px_20px_rgba(15,23,42,0.22)] flex items-center gap-2 cursor-pointer whitespace-nowrap active:scale-[0.98] transition-transform"
       >
         <Plus className="w-4.5 h-4.5" strokeWidth={2.5} />
         <span>{tab === 'materials' ? 'افزودن جزوه یا فایل' : 'افزودن سوال جدید'}</span>
@@ -1128,6 +1249,200 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
             ? `آیا از حذف «${pendingDelete.item.title}» مطمئن هستید؟`
             : 'آیا از حذف این سوال از بانک سوالات مطمئن هستید؟'}
         </p>
+      </ModalDialog>
+
+      {/* Official University Exam Paper Generator Modal */}
+      <ModalDialog
+        open={showExamModal}
+        onClose={() => setShowExamModal(false)}
+        title="ساخت برگه امتحان رسمی دانشگاه"
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                const chosen = state.questions.filter((q) =>
+                  selectedQuestionIds.includes(q.id),
+                );
+                if (chosen.length === 0) {
+                  onNotify('حداقل یک سوال انتخاب کنید.');
+                  return;
+                }
+                const html = buildExamPaperHtml(
+                  {
+                    examTitle: examTitle.trim() || 'امتحان پایان نیمسال',
+                    universityName: universityName || 'دانشگاه حضرت معصومه (س)',
+                    universityLogoSrc: universityLogoSrc || '/university-logo.png',
+                    courseName: examCourseName.trim(),
+                    major: examMajor.trim(),
+                    professorName: examProfessor.trim(),
+                    examDate: examDate.trim(),
+                    duration: examDuration.trim(),
+                    allowedItems: examAllowedItems.trim(),
+                    includeAnswerKey: examIncludeKey,
+                    showAnswerLines: examShowLines,
+                    showPoints: examShowPoints,
+                  },
+                  chosen,
+                );
+                downloadHtmlDocument(
+                  html,
+                  `exam-${(examCourseName || 'sheet').replace(/\s+/g, '-')}.html`,
+                );
+                onNotify('فایل برگه امتحان رسمی دانلود شد.');
+              }}
+              className="px-3.5 py-2 rounded-xl text-[13px] font-bold bg-[var(--hb-soft-3)] text-[var(--hb-primary-text)] hover:bg-[var(--hb-soft)] cursor-pointer inline-flex items-center gap-1"
+            >
+              <Download className="w-4 h-4" />
+              دانلود فایل
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const chosen = state.questions.filter((q) =>
+                  selectedQuestionIds.includes(q.id),
+                );
+                if (chosen.length === 0) {
+                  onNotify('حداقل یک سوال انتخاب کنید.');
+                  return;
+                }
+                const html = buildExamPaperHtml(
+                  {
+                    examTitle: examTitle.trim() || 'امتحان پایان نیمسال',
+                    universityName: universityName || 'دانشگاه حضرت معصومه (س)',
+                    universityLogoSrc: universityLogoSrc || '/university-logo.png',
+                    courseName: examCourseName.trim(),
+                    major: examMajor.trim(),
+                    professorName: examProfessor.trim(),
+                    examDate: examDate.trim(),
+                    duration: examDuration.trim(),
+                    allowedItems: examAllowedItems.trim(),
+                    includeAnswerKey: examIncludeKey,
+                    showAnswerLines: examShowLines,
+                    showPoints: examShowPoints,
+                  },
+                  chosen,
+                );
+                const ok = triggerHtmlPrint(html);
+                if (!ok) {
+                  downloadHtmlDocument(
+                    html,
+                    `exam-${(examCourseName || 'sheet').replace(/\s+/g, '-')}.html`,
+                  );
+                  onNotify('فایل برگه امتحان دانلود شد.');
+                } else {
+                  onNotify('پنجره چاپ / ذخیره PDF برگه امتحان باز شد.');
+                }
+                setShowExamModal(false);
+              }}
+              className="px-4 py-2 rounded-xl text-[13px] font-bold bg-[var(--hb-primary)] text-white hover:bg-[var(--hb-primary-dark)] cursor-pointer inline-flex items-center gap-1"
+            >
+              <Printer className="w-4 h-4" />
+              چاپ / PDF
+            </button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <div className="rounded-xl bg-[var(--hb-soft-4)] border border-[var(--hb-soft-border)] p-2.5 flex items-center gap-3">
+            <img
+              src={universityLogoSrc || '/university-logo.png'}
+              alt="لوگوی دانشگاه"
+              className="w-11 h-11 object-contain shrink-0"
+            />
+            <div className="min-w-0">
+              <p className="text-[12.5px] font-bold text-[#0F172A] truncate">
+                {universityName || 'دانشگاه حضرت معصومه (س)'}
+              </p>
+              <p className="text-[11px] text-slate-500 tabular-nums">
+                {toPersianDigits(selectedQuestionIds.length)} سوال برای سربرگ رسمی انتخاب شده است
+              </p>
+            </div>
+          </div>
+
+          <input
+            type="text"
+            value={examTitle}
+            onChange={(e) => setExamTitle(e.target.value)}
+            placeholder="عنوان امتحان (مثلاً: امتحان پایان نیمسال اول ۱۴۰۶–۱۴۰۵)"
+            className="w-full h-10 rounded-xl border border-slate-300 px-3 text-[13px] focus:outline-none focus:border-[var(--hb-primary)]"
+          />
+
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="text"
+              value={examCourseName}
+              onChange={(e) => setExamCourseName(e.target.value)}
+              placeholder="نام درس"
+              className="h-10 rounded-xl border border-slate-300 px-3 text-[13px] focus:outline-none focus:border-[var(--hb-primary)]"
+            />
+            <input
+              type="text"
+              value={examDate}
+              onChange={(e) => setExamDate(e.target.value)}
+              placeholder="تاریخ امتحان"
+              className="h-10 rounded-xl border border-slate-300 px-3 text-[13px] tabular-nums focus:outline-none focus:border-[var(--hb-primary)]"
+            />
+            <input
+              type="text"
+              value={examMajor}
+              onChange={(e) => setExamMajor(e.target.value)}
+              placeholder="رشته تحصیلی"
+              className="h-10 rounded-xl border border-slate-300 px-3 text-[13px] focus:outline-none focus:border-[var(--hb-primary)]"
+            />
+            <input
+              type="text"
+              value={examProfessor}
+              onChange={(e) => setExamProfessor(e.target.value)}
+              placeholder="نام استاد"
+              className="h-10 rounded-xl border border-slate-300 px-3 text-[13px] focus:outline-none focus:border-[var(--hb-primary)]"
+            />
+            <input
+              type="text"
+              value={examDuration}
+              onChange={(e) => setExamDuration(e.target.value)}
+              placeholder="مدت زمان آزمون"
+              className="h-10 rounded-xl border border-slate-300 px-3 text-[13px] focus:outline-none focus:border-[var(--hb-primary)]"
+            />
+            <input
+              type="text"
+              value={examAllowedItems}
+              onChange={(e) => setExamAllowedItems(e.target.value)}
+              placeholder="وسایل مجاز"
+              className="h-10 rounded-xl border border-slate-300 px-3 text-[13px] focus:outline-none focus:border-[var(--hb-primary)]"
+            />
+          </div>
+
+          <div className="flex flex-col gap-2 pt-1 text-[12.5px] font-semibold text-slate-700 dark:text-slate-200">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={examShowPoints}
+                onChange={(e) => setExamShowPoints(e.target.checked)}
+                className="w-4 h-4 accent-[var(--hb-primary)]"
+              />
+              نمایش بارم هر سوال و جمع بارم
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={examShowLines}
+                onChange={(e) => setExamShowLines(e.target.checked)}
+                className="w-4 h-4 accent-[var(--hb-primary)]"
+              />
+              افزودن خط پاسخ زیر سوالات تشریحی و کوتاه‌پاسخ
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={examIncludeKey}
+                onChange={(e) => setExamIncludeKey(e.target.checked)}
+                className="w-4 h-4 accent-[var(--hb-primary)]"
+              />
+              ضمیمه کردن صفحه جداگانه کلید پاسخنامه
+            </label>
+          </div>
+        </div>
       </ModalDialog>
     </div>
   );

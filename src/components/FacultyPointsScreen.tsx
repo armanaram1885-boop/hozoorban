@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Award,
   CalendarRange,
+  CheckCircle2,
   ChevronDown,
   Download,
   FileSpreadsheet,
@@ -9,6 +11,7 @@ import {
   Paperclip,
   Pencil,
   Plus,
+  Printer,
   Search,
   SlidersHorizontal,
   Trash2,
@@ -41,9 +44,17 @@ import {
 import { jalaliToMillis, normalizeDigits, persianDate, toPersianDigits } from '../utils/persian';
 import { ModalDialog } from './CommonUI';
 import { DateField, JalaliDatePickerDialog } from './JalaliDatePicker';
+import {
+  buildPromotionReportHtml,
+  downloadHtmlDocument,
+  triggerHtmlPrint,
+} from '../utils/printTemplates';
 
 interface FacultyPointsScreenProps {
   promotionDate?: string;
+  professorName?: string;
+  universityName?: string;
+  universityLogoSrc?: string;
   state: FacultyPointsState;
   onChange: (updater: (prev: FacultyPointsState) => FacultyPointsState) => void;
   onOpenPromotionSettings: () => void;
@@ -69,6 +80,9 @@ function currentJalaliYear(): string {
 
 export const FacultyPointsScreen: React.FC<FacultyPointsScreenProps> = ({
   promotionDate,
+  professorName,
+  universityName,
+  universityLogoSrc,
   state,
   onChange,
   onOpenPromotionSettings,
@@ -162,6 +176,78 @@ export const FacultyPointsScreen: React.FC<FacultyPointsScreenProps> = ({
         .some((v) => String(v).toLowerCase().includes(q));
     });
   }, [state.entries, articleFilter, promotionWindow, effectivePeriod, search]);
+
+  const regulationChecks = useMemo(() => {
+    const scopeEntries = promotionWindow
+      ? state.entries.filter((e) => classifyPromotionPeriod(e.dateMillis, promotionWindow) === 'current')
+      : state.entries;
+    const researchSum = scopeEntries
+      .filter((e) => e.article === 'research')
+      .reduce((acc, e) => acc + (Number.isFinite(e.score) ? e.score : 0), 0);
+    const articleSum = scopeEntries
+      .filter(
+        (e) =>
+          e.article === 'research' &&
+          (e.category.includes('مقاله') || e.title.includes('مقاله')),
+      )
+      .reduce((acc, e) => acc + (Number.isFinite(e.score) ? e.score : 0), 0);
+    const culturalSum = scopeEntries
+      .filter((e) => e.article === 'cultural')
+      .reduce((acc, e) => acc + (Number.isFinite(e.score) ? e.score : 0), 0);
+    const executiveSum = scopeEntries
+      .filter((e) => e.article === 'executive')
+      .reduce((acc, e) => acc + (Number.isFinite(e.score) ? e.score : 0), 0);
+
+    const warnings: string[] = [];
+    if (researchSum < 4) {
+      warnings.push(`حداقل ۴ امتیاز پژوهشی (${toPersianDigits(Math.round(researchSum * 10) / 10)} ثبت شده)`);
+    }
+    if (articleSum < 2) {
+      warnings.push(`حداقل ۲ امتیاز مقاله علمی-پژوهشی (${toPersianDigits(Math.round(articleSum * 10) / 10)} ثبت شده)`);
+    }
+    if (executiveSum < 1.5) {
+      warnings.push(`حداقل ۱/۵ امتیاز اجرایی (${toPersianDigits(Math.round(executiveSum * 10) / 10)} ثبت شده)`);
+    }
+    if (culturalSum < 10) {
+      warnings.push(`پیشنهاد حداقل ۱۰ امتیاز فرهنگی (${toPersianDigits(Math.round(culturalSum * 10) / 10)} ثبت شده)`);
+    }
+    return { warnings, allMet: warnings.length === 0 };
+  }, [state.entries, promotionWindow]);
+
+  const handlePrintPromotionReport = () => {
+    const html = buildPromotionReportHtml(
+      {
+        universityName: universityName || 'دانشگاه حضرت معصومه (س)',
+        universityLogoSrc: universityLogoSrc || '/university-logo.png',
+        professorName: professorName || 'عضو محترم هیئت علمی',
+        promotionWindow,
+        period: effectivePeriod,
+      },
+      state,
+    );
+    const ok = triggerHtmlPrint(html);
+    if (!ok) {
+      downloadHtmlDocument(html, `rotbeban-report-${persianDate(Date.now()).replace(/\//g, '-')}.html`);
+      onNotify('فایل گزارش رسمی دانلود شد.');
+    } else {
+      onNotify('پنجره چاپ / ذخیره PDF گزارش باز شد.');
+    }
+  };
+
+  const handleDownloadPromotionHtml = () => {
+    const html = buildPromotionReportHtml(
+      {
+        universityName: universityName || 'دانشگاه حضرت معصومه (س)',
+        universityLogoSrc: universityLogoSrc || '/university-logo.png',
+        professorName: professorName || 'عضو محترم هیئت علمی',
+        promotionWindow,
+        period: effectivePeriod,
+      },
+      state,
+    );
+    downloadHtmlDocument(html, `rotbeban-report-${persianDate(Date.now()).replace(/\//g, '-')}.html`);
+    onNotify('فایل گزارش رسمی قابل چاپ دانلود شد.');
+  };
 
   const activeArticleMeta = getArticleMeta(article);
 
@@ -325,7 +411,7 @@ export const FacultyPointsScreen: React.FC<FacultyPointsScreenProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col px-4 pt-3 pb-24 gap-3.5">
+    <div className="flex-1 flex flex-col px-4 pt-3 pb-36 gap-3.5">
       {/* Total Summary Card */}
       <section className="rounded-[22px] bg-[var(--hb-hero-bg)] text-white p-4.5 flex flex-col gap-3">
         <div className="flex items-start justify-between gap-2">
@@ -482,15 +568,40 @@ export const FacultyPointsScreen: React.FC<FacultyPointsScreenProps> = ({
         })}
       </section>
 
+      {/* Smart Regulation Alerts */}
+      <div
+        className={`rounded-[16px] border px-3.5 py-2.5 flex items-start gap-2.5 ${
+          regulationChecks.allMet
+            ? 'bg-emerald-50/80 dark:bg-emerald-500/12 border-emerald-200 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-200'
+            : 'bg-amber-50/85 dark:bg-amber-500/12 border-amber-200 dark:border-amber-500/30 text-amber-950 dark:text-amber-200'
+        }`}
+      >
+        {regulationChecks.allMet ? (
+          <CheckCircle2 className="w-4.5 h-4.5 text-emerald-600 dark:text-emerald-300 shrink-0 mt-0.5" />
+        ) : (
+          <AlertTriangle className="w-4.5 h-4.5 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
+        )}
+        <div className="min-w-0 flex-1 text-[11.5px] leading-relaxed">
+          {regulationChecks.allMet ? (
+            <p className="font-bold">تمامی حداقل‌های آیین‌نامه در این دوره تکمیل شده است.</p>
+          ) : (
+            <>
+              <p className="font-bold">یادآور حداقل‌های آیین‌نامه ترفیع{promotionWindow ? ' (سال جاری)' : ''}:</p>
+              <p className="mt-0.5">{regulationChecks.warnings.join(' · ')}</p>
+            </>
+          )}
+        </div>
+      </div>
+
       {/* Search & Export */}
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1">
+      <div className="flex items-center gap-1.5">
+        <div className="relative flex-1 min-w-0">
           <Search className="w-4.5 h-4.5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="جست‌وجو در فعالیت یا شماره گواهی..."
+            placeholder="جست‌وجو..."
             className="w-full h-[42px] pr-10 pl-8 rounded-[13px] bg-white border border-slate-200 text-[13px] text-[#0F172A] focus:outline-none focus:border-[var(--hb-primary)]"
           />
           {search && (
@@ -507,8 +618,28 @@ export const FacultyPointsScreen: React.FC<FacultyPointsScreenProps> = ({
 
         <button
           type="button"
+          onClick={handlePrintPromotionReport}
+          className="h-[42px] px-2.5 rounded-[13px] bg-[var(--hb-primary)] text-white text-[12px] font-bold hover:bg-[var(--hb-primary-dark)] flex items-center gap-1 shrink-0 cursor-pointer"
+          title="چاپ / خروجی PDF گزارش رسمی"
+        >
+          <Printer className="w-4 h-4" />
+          <span>گزارش PDF</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleDownloadPromotionHtml}
+          aria-label="دانلود فایل گزارش"
+          className="h-[42px] w-[42px] rounded-[13px] bg-white border border-slate-200 text-[var(--hb-primary-text)] hover:bg-[var(--hb-soft-4)] flex items-center justify-center shrink-0 cursor-pointer"
+          title="دانلود فایل HTML قابل چاپ"
+        >
+          <Download className="w-4 h-4" />
+        </button>
+
+        <button
+          type="button"
           onClick={handleExportCsv}
-          className="h-[42px] px-3 rounded-[13px] bg-white border border-slate-200 text-[12.5px] font-semibold text-[var(--hb-primary-text)] hover:bg-[var(--hb-soft-4)] flex items-center gap-1.5 shrink-0 cursor-pointer"
+          className="h-[42px] px-2.5 rounded-[13px] bg-white border border-slate-200 text-[12px] font-semibold text-[var(--hb-primary-text)] hover:bg-[var(--hb-soft-4)] flex items-center gap-1 shrink-0 cursor-pointer"
         >
           <FileSpreadsheet className="w-4 h-4" />
           <span>اکسل</span>
@@ -654,7 +785,7 @@ export const FacultyPointsScreen: React.FC<FacultyPointsScreenProps> = ({
       <button
         type="button"
         onClick={() => openNewEntry()}
-        className="fixed bottom-5 left-1/2 -translate-x-1/2 z-30 h-[48px] px-5 rounded-[16px] bg-[var(--hb-primary)] hover:bg-[var(--hb-primary-dark)] text-white text-[13.5px] font-bold shadow-[0_6px_20px_rgba(15,23,42,0.22)] flex items-center gap-2 cursor-pointer whitespace-nowrap active:scale-[0.98] transition-transform"
+        className="fixed bottom-[84px] left-1/2 -translate-x-1/2 z-20 h-[46px] px-5 rounded-[16px] bg-[var(--hb-primary)] hover:bg-[var(--hb-primary-dark)] text-white text-[13.5px] font-bold shadow-[0_6px_20px_rgba(15,23,42,0.22)] flex items-center gap-2 cursor-pointer whitespace-nowrap active:scale-[0.98] transition-transform"
       >
         <Plus className="w-4.5 h-4.5" strokeWidth={2.5} />
         <span>ثبت فعالیت و امتیاز</span>

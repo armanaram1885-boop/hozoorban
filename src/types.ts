@@ -88,6 +88,18 @@ export interface AppSettings {
   theme?: AppThemeId;
   activeTerm?: string;
   promotionDate?: string;
+  professorName?: string;
+  universityName?: string;
+  universityLogoDataUrl?: string;
+}
+
+export interface EmbeddedAttachmentRecord {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  base64: string;
+  createdAt?: number;
 }
 
 export interface BackupPayload extends HozorbanDatabaseState {
@@ -95,10 +107,27 @@ export interface BackupPayload extends HozorbanDatabaseState {
   version: number;
   nameOrderVersion?: number;
   exportedAt: number;
-  settings?: Partial<Pick<AppSettings, 'reminderEnabled' | 'reminderMinutesBefore' | 'theme'>>;
+  settings?: Partial<
+    Pick<
+      AppSettings,
+      | 'reminderEnabled'
+      | 'reminderMinutesBefore'
+      | 'theme'
+      | 'activeTerm'
+      | 'promotionDate'
+      | 'professorName'
+      | 'universityName'
+      | 'universityLogoDataUrl'
+    >
+  >;
+  materialsState?: MaterialsState;
+  pointsState?: FacultyPointsState;
+  scheduleEvents?: ScheduleEventItem[];
+  gradesState?: GradesState;
+  attachments?: EmbeddedAttachmentRecord[];
 }
 
-export type AppModule = 'hub' | 'hozorban' | 'materials' | 'points';
+export type AppModule = 'hub' | 'hozorban' | 'materials' | 'points' | 'schedule' | 'grades';
 
 export type MaterialKind = 'handout' | 'slides' | 'reference';
 
@@ -175,5 +204,43 @@ export interface FacultyPointsState {
 export interface MaterialsState {
   materials: CourseMaterialItem[];
   questions: QuestionBankItem[];
+}
+
+export type ScheduleEventKind = 'exam' | 'defense' | 'meeting' | 'deadline' | 'other';
+
+export interface ScheduleEventItem {
+  id: number;
+  kind: ScheduleEventKind;
+  title: string;
+  dateMillis: number;
+  time?: string;
+  location?: string;
+  courseId?: number;
+  note?: string;
+  createdAt: number;
+}
+
+export interface GradeWeights {
+  attendance: number;
+  assignment: number;
+  midterm: number;
+  final: number;
+}
+
+export interface StudentGradeEntry {
+  assignment?: number;
+  midterm?: number;
+  final?: number;
+  bonus?: number;
+  note?: string;
+}
+
+export interface CourseGradebook {
+  weights: GradeWeights;
+  rows: Record<number, StudentGradeEntry>; // key: studentId
+}
+
+export interface GradesState {
+  courses: Record<number, CourseGradebook>; // key: courseId
 }
 

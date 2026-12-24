@@ -110,3 +110,99 @@ export function formatFileSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} کیلوبایت`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} مگابایت`;
 }
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function base64ToArrayBuffer(b64: string): ArrayBuffer {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+export async function exportAllAttachmentsAsBase64(): Promise<
+  Array<{
+    id: string;
+    name: string;
+    mimeType: string;
+    size: number;
+    base64: string;
+    createdAt?: number;
+  }>
+> {
+  try {
+    const db = await openFileDb();
+    const records = await new Promise<StoredFileRecord[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).getAll();
+      req.onsuccess = () => resolve((req.result as StoredFileRecord[] | undefined) ?? []);
+      req.onerror = () => reject(req.error ?? new Error('خطا در خواندن فایل‌های پیوست'));
+    });
+    db.close();
+    return records.map((r) => ({
+      id: r.id,
+      name: r.name,
+      mimeType: r.mimeType,
+      size: r.size,
+      createdAt: r.createdAt,
+      base64: arrayBufferToBase64(r.data),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function importAttachmentsFromBase64(
+  items: Array<{
+    id: string;
+    name: string;
+    mimeType: string;
+    size: number;
+    base64: string;
+    createdAt?: number;
+  }>,
+): Promise<number> {
+  if (!Array.isArray(items) || items.length === 0) return 0;
+  try {
+    const db = await openFileDb();
+    let imported = 0;
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      for (const item of items) {
+        if (!item?.id || !item?.base64) continue;
+        try {
+          const data = base64ToArrayBuffer(item.base64);
+          store.put({
+            id: item.id,
+            name: item.name || 'file',
+            mimeType: item.mimeType || 'application/octet-stream',
+            size: item.size || data.byteLength,
+            data,
+            createdAt: item.createdAt ?? Date.now(),
+          } satisfies StoredFileRecord);
+          imported += 1;
+        } catch {
+          // Skip malformed record
+        }
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('خطا در بازیابی فایل‌های پیوست'));
+    });
+    db.close();
+    return imported;
+  } catch {
+    return 0;
+  }
+}
+

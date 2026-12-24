@@ -61,7 +61,7 @@ jobs:
           cat > "$RES_DIR/values/ic_launcher_background.xml" <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
-              <color name="ic_launcher_background">#FFFFFF</color>
+              <color name="ic_launcher_background">#065347</color>
           </resources>
           EOF
 
@@ -91,7 +91,7 @@ jobs:
             convert "$ICON_SRC" -resize "${inner}x${inner}" -gravity center -background none -extent "${fg}x${fg}" "$RES_DIR/mipmap-${density}/ic_launcher_foreground.png"
           done
 
-          convert "$ICON_SRC" -resize 320x320 -gravity center -background "#F5F6F8" -extent 1080x1920 "$RES_DIR/drawable/splash.png"
+          convert "$ICON_SRC" -resize 360x360 -gravity center -background "#065347" -extent 1080x1920 "$RES_DIR/drawable/splash.png"
           for dir in "$RES_DIR"/drawable-*; do
             if [ -f "$dir/splash.png" ]; then
               cp "$RES_DIR/drawable/splash.png" "$dir/splash.png"
@@ -102,7 +102,7 @@ jobs:
           VERSION_CODE=$((131 + ${{ github.run_number }}))
           sed -i -E "s/versionCode [0-9]+/versionCode ${VERSION_CODE}/" android/app/build.gradle
           sed -i -E "s/versionName \"[^\"]+\"/versionName \"${APP_VERSION}\"/" android/app/build.gradle
-          echo "APK_NAME=hozorban-v${APP_VERSION}.apk" >> "$GITHUB_ENV"
+          echo "APK_NAME=ostadyar-v${APP_VERSION}.apk" >> "$GITHUB_ENV"
 
       - name: Install native SaveDocument plugin (SAF file picker)
         run: |

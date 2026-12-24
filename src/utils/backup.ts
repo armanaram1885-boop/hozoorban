@@ -15,14 +15,24 @@ import { pad2, persianDate } from './persian';
 
 export type { LastBackupMeta, SavedAndroidBackupFile };
 
-const BACKUP_FORMAT = 'hozorban-backup';
-const BACKUP_VERSION = 2;
+const BACKUP_FORMAT = 'ostadyar-backup';
+const LEGACY_BACKUP_FORMAT = 'hozorban-backup';
+const BACKUP_VERSION = 3;
 const NAME_ORDER_VERSION = 2;
 const BACKUP_PICKER_ID = 'hozorban-backup';
+
+export interface EstadyarBackupExtras {
+  materialsState?: BackupPayload['materialsState'];
+  pointsState?: BackupPayload['pointsState'];
+  scheduleEvents?: BackupPayload['scheduleEvents'];
+  gradesState?: BackupPayload['gradesState'];
+  attachments?: BackupPayload['attachments'];
+}
 
 export function createBackupJson(
   state: HozorbanDatabaseState,
   settings?: BackupPayload['settings'],
+  extras?: EstadyarBackupExtras,
 ): string {
   const payload: BackupPayload = {
     format: BACKUP_FORMAT,
@@ -35,6 +45,11 @@ export function createBackupJson(
     sessions: state.sessions,
     attendance: state.attendance,
     ...(settings ? { settings } : {}),
+    ...(extras?.materialsState ? { materialsState: extras.materialsState } : {}),
+    ...(extras?.pointsState ? { pointsState: extras.pointsState } : {}),
+    ...(extras?.scheduleEvents ? { scheduleEvents: extras.scheduleEvents } : {}),
+    ...(extras?.gradesState ? { gradesState: extras.gradesState } : {}),
+    ...(extras?.attachments ? { attachments: extras.attachments } : {}),
   };
   return JSON.stringify(payload);
 }
@@ -43,21 +58,22 @@ function buildBackupFilename(): string {
   const now = new Date();
   const datePart = persianDate(now.getTime()).replace(/\//g, '-');
   const timePart = `${pad2(now.getHours())}-${pad2(now.getMinutes())}`;
-  return `hozorban-backup-${datePart}-${timePart}.json`;
+  return `ostadyar-backup-${datePart}-${timePart}.json`;
 }
 
 export async function saveBackupWithLocationPicker(
   state: HozorbanDatabaseState,
   settings?: BackupPayload['settings'],
+  extras?: EstadyarBackupExtras,
 ): Promise<{ status: 'saved' | 'cancelled'; filename: string }> {
   const filename = buildBackupFilename();
-  const bytes = utf8ToBytes(createBackupJson(state, settings));
+  const bytes = utf8ToBytes(createBackupJson(state, settings, extras));
   const status = await saveBinaryWithLocationChoice({
     filename,
     bytes,
     mimeType: 'application/json;charset=utf-8',
     extension: 'json',
-    description: 'فایل پشتیبان حضوربان (JSON)',
+    description: 'فایل پشتیبان استادیار (JSON)',
     dialogTitle: 'فایل پشتیبان را کجا ذخیره می‌کنید؟',
     pickerId: BACKUP_PICKER_ID,
     startIn: 'documents',
@@ -69,9 +85,10 @@ export async function saveBackupWithLocationPicker(
 export async function saveBackupToDocumentsFolder(
   state: HozorbanDatabaseState,
   settings?: BackupPayload['settings'],
+  extras?: EstadyarBackupExtras,
 ): Promise<string> {
   const filename = buildBackupFilename();
-  const bytes = utf8ToBytes(createBackupJson(state, settings));
+  const bytes = utf8ToBytes(createBackupJson(state, settings, extras));
   return saveBinaryToAndroidDocuments(filename, bytes, { trackAsBackup: true });
 }
 
@@ -95,7 +112,7 @@ export async function openBackupFileFromSameLocation() {
     startIn: 'documents',
     extension: 'json',
     mimeType: 'application/json',
-    description: 'فایل پشتیبان حضوربان (JSON)',
+    description: 'فایل پشتیبان استادیار (JSON)',
   });
 }
 
@@ -103,11 +120,12 @@ export function parseBackupFileText(text: string): {
   state: HozorbanDatabaseState;
   summary: string;
   settings?: BackupPayload['settings'];
+  extras: EstadyarBackupExtras;
 } {
   const clean = text.replace(/^\uFEFF/, '');
   const root = JSON.parse(clean) as Partial<BackupPayload>;
-  if (root.format !== BACKUP_FORMAT) {
-    throw new Error('این فایل، پشتیبان حضوربان نیست.');
+  if (root.format !== BACKUP_FORMAT && root.format !== LEGACY_BACKUP_FORMAT) {
+    throw new Error('این فایل، پشتیبان استادیار یا حضوربان نیست.');
   }
   const version = typeof root.version === 'number' ? root.version : 0;
   if (version < 1 || version > BACKUP_VERSION) {
@@ -176,9 +194,45 @@ export function parseBackupFileText(text: string): {
       : {}),
   }));
 
+  const extras: EstadyarBackupExtras = {
+    ...(root.materialsState &&
+    Array.isArray(root.materialsState.materials) &&
+    Array.isArray(root.materialsState.questions)
+      ? { materialsState: root.materialsState }
+      : {}),
+    ...(root.pointsState && Array.isArray(root.pointsState.entries) && root.pointsState.targets
+      ? { pointsState: root.pointsState }
+      : {}),
+    ...(Array.isArray(root.scheduleEvents) ? { scheduleEvents: root.scheduleEvents } : {}),
+    ...(root.gradesState && typeof root.gradesState.courses === 'object' && root.gradesState.courses
+      ? { gradesState: root.gradesState }
+      : {}),
+    ...(Array.isArray(root.attachments) ? { attachments: root.attachments } : {}),
+  };
+
+  const parts = [
+    `${courses.length} کلاس`,
+    `${students.length} دانشجو`,
+    `${sessions.length} جلسه`,
+  ];
+  if (extras.materialsState) {
+    parts.push(`${extras.materialsState.materials.length} منبع`);
+    parts.push(`${extras.materialsState.questions.length} سوال`);
+  }
+  if (extras.pointsState) {
+    parts.push(`${extras.pointsState.entries.length} امتیاز رتبه‌بان`);
+  }
+  if (extras.scheduleEvents && extras.scheduleEvents.length > 0) {
+    parts.push(`${extras.scheduleEvents.length} رویداد`);
+  }
+  if (extras.attachments && extras.attachments.length > 0) {
+    parts.push(`${extras.attachments.length} فایل پیوست`);
+  }
+
   return {
     state: { courses, students, courseStudents, sessions, attendance },
     settings: root.settings,
-    summary: `بازیابی انجام شد: ${courses.length} کلاس، ${students.length} دانشجو، ${sessions.length} جلسه.`,
+    extras,
+    summary: `بازیابی انجام شد: ${parts.join('، ')}.`,
   };
 }
