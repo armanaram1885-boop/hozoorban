@@ -1072,8 +1072,13 @@ export function App() {
           onChange={handleBackupImportFile}
         />
 
-        {/* Clean TopAppBar blending over mint header curve (hidden on Course Overview which has its own themed header card) */}
-        {!(module === 'hozorban' && page === 'course' && !activeSession && selectedCourse) && (
+        {/* Clean TopAppBar blending over mint header curve (hidden on screens that embed their own hero banner header) */}
+        {!(
+          (module === 'hozorban' && page === 'home') ||
+          (module === 'hozorban' && page === 'course' && !activeSession && selectedCourse) ||
+          module === 'materials' ||
+          module === 'points'
+        ) && (
         <header
           className={
             module === 'hub'
@@ -1089,19 +1094,13 @@ export function App() {
                 className="pointer-events-none absolute bottom-0 inset-x-10 h-[2.5px] rounded-full bg-gradient-to-l from-transparent via-[var(--hb-primary)]/45 to-transparent"
               />
               <div className="flex items-center gap-3 min-w-0 flex-1 select-none">
-                {/* Sculpted 3D Professor Emblem Badge */}
-                <div className="relative w-[58px] h-[58px] rounded-[19px] bg-gradient-to-br from-[var(--hb-primary)] via-[var(--hb-primary-dark)] to-[var(--hb-hero-bg)] flex items-center justify-center shrink-0 p-1.5 shadow-[0_12px_24px_-7px_rgba(6,78,67,0.44),inset_0_2px_2px_rgba(255,255,255,0.34),inset_0_-3px_6px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-amber-200/45 overflow-hidden">
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -top-4 -right-4 w-12 h-12 rounded-full bg-white/26 blur-[6px]"
-                  />
-                  <img
-                    src="/estadyar-logo.png"
-                    alt="استادیار"
-                    referrerPolicy="no-referrer"
-                    className="relative z-10 w-full h-full object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.24)]"
-                  />
-                </div>
+                {/* Transparent emerald & gold Estadyar crest (no background box) */}
+                <img
+                  src="/estadyar-logo.png"
+                  alt="استادیار"
+                  referrerPolicy="no-referrer"
+                  className="w-[54px] h-[54px] object-contain shrink-0 drop-shadow-[0_3px_8px_rgba(11,107,83,0.18)]"
+                />
 
                 <div className="min-w-0 flex flex-col justify-center">
                   <h1 className="text-[23.5px] leading-none font-extrabold text-[var(--hb-primary-text)] tracking-tight drop-shadow-[0_1px_0_rgba(255,255,255,0.7)]">
@@ -1172,170 +1171,6 @@ export function App() {
                 </div>
               </div>
             </>
-          ) : module === 'materials' ? (
-            <>
-              <div className="flex items-center gap-2 select-none min-w-0">
-                <div className="relative w-9 h-9 rounded-[11px] bg-gradient-to-br from-[var(--hb-primary)] via-[var(--hb-primary-dark)] to-[var(--hb-hero-bg)] flex items-center justify-center shrink-0 shadow-[0_6px_14px_-5px_rgba(6,78,67,0.45),inset_0_1px_1px_rgba(255,255,255,0.34)] ring-1 ring-inset ring-white/25 overflow-hidden">
-                  <svg viewBox="0 0 48 48" className="w-6 h-6" aria-hidden="true">
-                    <path
-                      d="M9 32 C14 29 19 29.5 24 33 C29 29.5 34 29 39 32 L39 16 C34 13.5 29 14 24 17.5 C19 14 14 13.5 9 16 Z"
-                      fill="rgba(255,255,255,0.24)"
-                    />
-                    <path
-                      d="M11 33 C15.5 30.2 19.8 30.6 24 33.8 C28.2 30.6 32.5 30.2 37 33 L37 18.5 C32.5 16 28.2 16.5 24 19.6 C19.8 16.5 15.5 16 11 18.5 Z"
-                      fill="#ffffff"
-                      fillOpacity="0.97"
-                    />
-                    <path d="M24 19.6 L24 33.8" stroke="var(--hb-primary-dark)" strokeWidth="1.8" strokeLinecap="round" opacity="0.55" />
-                    <path d="M14.5 23 L21 24 M14.5 26.8 L21 27.8" stroke="var(--hb-primary-dark)" strokeWidth="1.6" strokeLinecap="round" opacity="0.45" />
-                    <path d="M27 24 L33.5 23 M27 27.8 L33.5 26.8" stroke="var(--hb-primary-dark)" strokeWidth="1.6" strokeLinecap="round" opacity="0.45" />
-                    <path d="M31 11 L36 11 L36 21 L33.5 18.5 L31 21 Z" fill="#fcd34d" />
-                  </svg>
-                </div>
-                <h1 className="text-[22px] leading-tight font-extrabold text-[var(--hb-primary-text)] tracking-tight truncate">
-                  درس‌بان
-                </h1>
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0">
-                <div className="relative flex justify-end">
-                  <button
-                    type="button"
-                    aria-label="گزینه‌ها"
-                    onClick={() => setMenuOpen((o) => !o)}
-                    className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
-                  >
-                    <MoreVertical className="w-5 h-5" />
-                  </button>
-                  {menuOpen && (
-                    <>
-                      <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-                      <div className="absolute left-0 top-11 w-52 rounded-2xl bg-white text-[#0F172A] shadow-xl py-1.5 z-50 border border-slate-100 overflow-hidden">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            setPinInput('');
-                            setPinConfirm('');
-                            setSettingsSection('menu');
-                            setShowSettingsDialog(true);
-                          }}
-                          className="w-full text-right px-4 py-3 text-[14.5px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
-                        >
-                          <Settings className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
-                          <span>تنظیمات</span>
-                        </button>
-                        <div className="mx-3 border-t border-slate-100" />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            setShowAboutDialog(true);
-                          }}
-                          className="w-full text-right px-4 py-3 text-[14.5px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
-                        >
-                          <Info className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
-                          <span>درباره سازنده</span>
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  aria-label="بازگشت به استادیار"
-                  onClick={requestBack}
-                  className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
-                >
-                  <ArrowLeft className="w-5 h-5" />
-                </button>
-              </div>
-            </>
-          ) : module === 'points' ? (
-            <>
-              <div className="flex items-center gap-2 select-none min-w-0">
-                <div className="relative w-9 h-9 rounded-[11px] bg-gradient-to-br from-[var(--hb-primary)] via-[var(--hb-primary-dark)] to-[var(--hb-hero-bg)] flex items-center justify-center shrink-0 shadow-[0_6px_14px_-5px_rgba(6,78,67,0.45),inset_0_1px_1px_rgba(255,255,255,0.34)] ring-1 ring-inset ring-amber-200/45 overflow-hidden">
-                  <svg viewBox="0 0 48 48" className="w-6 h-6" aria-hidden="true">
-                    <path d="M9 32 C5.5 26 6.5 19 10 15" fill="none" stroke="#fde68a" strokeWidth="2" strokeLinecap="round" opacity="0.88" />
-                    <path d="M39 32 C42.5 26 41.5 19 38 15" fill="none" stroke="#fde68a" strokeWidth="2" strokeLinecap="round" opacity="0.88" />
-                    <path
-                      d="M24 5.5 L37.5 11.2 L36.5 25.5 C35.5 33.2 29.8 39.2 24 42.2 C18.2 39.2 12.5 33.2 11.5 25.5 L10.5 11.2 Z"
-                      fill="rgba(255,255,255,0.16)"
-                      stroke="#fde68a"
-                      strokeWidth="2.5"
-                      strokeLinejoin="round"
-                    />
-                    <path
-                      d="M15.5 28 C18.5 26 21.2 26.5 24 29 C26.8 26.5 29.5 26 32.5 28 L32.5 20 C29.5 18.6 26.8 19.1 24 21.5 C21.2 19.1 18.5 18.6 15.5 20 Z"
-                      fill="#ffffff"
-                      fillOpacity="0.97"
-                    />
-                    <path
-                      d="M24 10.8 C26.4 13.7 26.4 16.6 24 19 C21.6 16.6 21.6 13.7 24 10.8 Z"
-                      fill="#fcd34d"
-                    />
-                    <circle cx="24" cy="34.2" r="2.2" fill="#fcd34d" />
-                  </svg>
-                </div>
-                <h1 className="text-[22px] leading-tight font-extrabold text-[var(--hb-primary-text)] tracking-tight truncate">
-                  رتبه‌بان
-                </h1>
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0">
-                <div className="relative flex justify-end">
-                  <button
-                    type="button"
-                    aria-label="گزینه‌ها"
-                    onClick={() => setMenuOpen((o) => !o)}
-                    className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
-                  >
-                    <MoreVertical className="w-5 h-5" />
-                  </button>
-                  {menuOpen && (
-                    <>
-                      <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-                      <div className="absolute left-0 top-11 w-52 rounded-2xl bg-white text-[#0F172A] shadow-xl py-1.5 z-50 border border-slate-100 overflow-hidden">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            setPinInput('');
-                            setPinConfirm('');
-                            setSettingsSection('menu');
-                            setShowSettingsDialog(true);
-                          }}
-                          className="w-full text-right px-4 py-3 text-[14.5px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
-                        >
-                          <Settings className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
-                          <span>تنظیمات</span>
-                        </button>
-                        <div className="mx-3 border-t border-slate-100" />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            setShowAboutDialog(true);
-                          }}
-                          className="w-full text-right px-4 py-3 text-[14.5px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
-                        >
-                          <Info className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
-                          <span>درباره سازنده</span>
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  aria-label="بازگشت به استادیار"
-                  onClick={requestBack}
-                  className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
-                >
-                  <ArrowLeft className="w-5 h-5" />
-                </button>
-              </div>
-            </>
           ) : module === 'schedule' ? (
             <>
               <div className="min-w-[40px]" />
@@ -1350,73 +1185,6 @@ export function App() {
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
-            </>
-          ) : page === 'home' ? (
-            <>
-              <div className="flex items-center gap-2 select-none">
-                <img
-                  src="/hozorban-logo.png"
-                  alt="حضوربان"
-                  className="w-9 h-9 object-contain shrink-0"
-                />
-                <h1 className="text-[22px] leading-tight font-extrabold text-[#0F6A52] tracking-tight">
-                  حضوربان
-                </h1>
-              </div>
-
-              <div className="flex items-center gap-1">
-                <div className="relative flex justify-end">
-                  <button
-                    type="button"
-                    aria-label="گزینه‌ها"
-                    onClick={() => setMenuOpen((o) => !o)}
-                    className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
-                  >
-                    <MoreVertical className="w-5 h-5" />
-                  </button>
-                  {menuOpen && (
-                    <>
-                      <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-                      <div className="absolute left-0 top-11 w-52 rounded-2xl bg-white text-[#0F172A] shadow-xl py-1.5 z-50 border border-slate-100 overflow-hidden">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            setPinInput('');
-                            setPinConfirm('');
-                            setSettingsSection('menu');
-                            setShowSettingsDialog(true);
-                          }}
-                          className="w-full text-right px-4 py-3 text-[14.5px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
-                        >
-                          <Settings className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
-                          <span>تنظیمات</span>
-                        </button>
-                        <div className="mx-3 border-t border-slate-100" />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            setShowAboutDialog(true);
-                          }}
-                          className="w-full text-right px-4 py-3 text-[14.5px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
-                        >
-                          <Info className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
-                          <span>درباره سازنده</span>
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  aria-label="بازگشت به استادیار"
-                  onClick={() => setModule('hub')}
-                  className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
-                >
-                  <ArrowLeft className="w-5 h-5" />
-                </button>
-              </div>
             </>
           ) : page === 'course' && activeSession ? (
             <>
@@ -1614,7 +1382,13 @@ export function App() {
         )}
 
         {/* Main Content */}
-        <main className="relative flex-1 flex flex-col overflow-y-auto">
+        <main
+          className={
+            module === 'hub'
+              ? 'relative flex-1 min-h-0 flex flex-col overflow-hidden'
+              : 'relative flex-1 flex flex-col overflow-y-auto'
+          }
+        >
           {module === 'hub' && (
             <EstadyarHubScreen
               activeTerm={settings.activeTerm}
@@ -1647,6 +1421,7 @@ export function App() {
 
           {module === 'materials' && (
             <MaterialsScreen
+              theme={settings.theme ?? 'emerald'}
               courses={allCourses}
               activeTerm={settings.activeTerm}
               initialCourseId={materialsInitialCourseId}
@@ -1656,6 +1431,14 @@ export function App() {
               state={materialsState}
               onChange={setMaterialsState}
               onNotify={(msg) => setMessage(msg)}
+              onBack={requestBack}
+              onOpenSettings={() => {
+                setPinInput('');
+                setPinConfirm('');
+                setSettingsSection('menu');
+                setShowSettingsDialog(true);
+              }}
+              onOpenAbout={() => setShowAboutDialog(true)}
             />
           )}
 
@@ -1681,6 +1464,14 @@ export function App() {
                 setShowSettingsDialog(true);
               }}
               onNotify={(msg) => setMessage(msg)}
+              onBack={requestBack}
+              onOpenSettings={() => {
+                setPinInput('');
+                setPinConfirm('');
+                setSettingsSection('menu');
+                setShowSettingsDialog(true);
+              }}
+              onOpenAbout={() => setShowAboutDialog(true)}
             />
           )}
 
@@ -1738,6 +1529,14 @@ export function App() {
                 setCourseModalTarget(c);
                 setShowDeleteCourse(true);
               }}
+              onBack={() => setModule('hub')}
+              onOpenSettings={() => {
+                setPinInput('');
+                setPinConfirm('');
+                setSettingsSection('menu');
+                setShowSettingsDialog(true);
+              }}
+              onOpenAbout={() => setShowAboutDialog(true)}
             />
           )}
 
@@ -3213,14 +3012,17 @@ export function App() {
           }
         >
           <div className="flex flex-col gap-3 leading-relaxed text-[#20252B]">
-            <div className="rounded-2xl bg-[#F5F6F8] p-3.5 border border-gray-200/70">
-              <p className="font-bold text-[15px] text-[#1D2B4F] mb-1">
-                استادیار — همراه هوشمند استاد
-              </p>
-              <p className="text-[13.5px] text-gray-700">
-                دستیار جامع اساتید دانشگاه برای مدیریت کلاس و حضور و غیاب، منابع و برگه امتحان،
-                برنامه هفتگی و تهیه خودکار فرم رسمی ترفیع؛ کاملاً آفلاین و امن.
-              </p>
+            <div className="rounded-2xl bg-[#F5F6F8] p-3.5 border border-gray-200/70 flex items-start gap-3">
+              <img src="/estadyar-logo.png" alt="استادیار" className="w-12 h-12 object-contain shrink-0" />
+              <div className="min-w-0">
+                <p className="font-bold text-[15px] text-[#0C4A3A] mb-1">
+                  استادیار — همراه هوشمند استاد
+                </p>
+                <p className="text-[13px] text-gray-700">
+                  دستیار جامع اساتید دانشگاه برای مدیریت کلاس و حضور و غیاب، منابع و برگه امتحان،
+                  برنامه هفتگی و تهیه خودکار فرم رسمی ترفیع؛ کاملاً آفلاین و امن.
+                </p>
+              </div>
             </div>
             <div className="flex items-center justify-between px-1 text-[13.5px]">
               <span className="text-gray-600">طراح و سازنده:</span>

@@ -5,7 +5,6 @@ import type {
 import {
   type AutoTeachingSummary,
   type PromotionWindow,
-  computePointsSummary,
   classifyPromotionPeriod,
   isCulturalInCurrentRank,
 } from '../data/pointsStore';
@@ -395,14 +394,6 @@ export function buildPromotionReportHtml(
 ): string {
   const logoUrl = escapeHtml(config.universityLogoSrc || '/university-logo.png');
   const uniName = escapeHtml(config.universityName || 'دانشگاه حضرت معصومه(س)');
-  const extraEdu = config.autoTeaching?.totalEffectiveCredits ?? 0;
-
-  const summary = computePointsSummary(state, {
-    promotionWindow: config.promotionWindow,
-    period: config.period,
-    extraEducationalScore: extraEdu,
-    currentRank: config.academicRank,
-  });
 
   const filteredEntries = state.entries.filter((entry) => {
     if (entry.article === 'cultural') {
@@ -447,7 +438,7 @@ export function buildPromotionReportHtml(
         <td class="c">${dateTxt}</td>
         <td class="c">${approverTxt}</td>
         <td>${collabTxt}</td>
-        <td class="c b">${toPersianDigits(e.score)}</td>
+        <td class="c b"></td>
       </tr>`;
     })
     .join('');
@@ -472,7 +463,7 @@ export function buildPromotionReportHtml(
         c.multiplier === 2
           ? `${toPersianDigits(c.baseCredits)}×۲ = ${toPersianDigits(c.effectiveCredits)}`
           : toPersianDigits(c.baseCredits),
-      score: c.effectiveCredits > 0 ? toPersianDigits(c.effectiveCredits) : '',
+      score: '',
       semesterHalf: c.semesterHalf,
     })),
     ...eduManualEntries.map((e) => ({
@@ -480,7 +471,7 @@ export function buildPromotionReportHtml(
       location: e.teachingLocation || config.universityName || '',
       degreeLevel: e.degreeLevel || 'bachelor',
       credits: e.credits ? toPersianDigits(e.credits) : '',
-      score: toPersianDigits(e.score),
+      score: '',
       semesterHalf: e.semesterHalf || 'first',
     })),
   ];
@@ -557,7 +548,7 @@ export function buildPromotionReportHtml(
         <td>${escapeHtml(e.title)}</td>
         <td class="c">${escapeHtml(e.trackingCode || e.referenceCode || '')}</td>
         ${cells}
-        <td class="c b">${toPersianDigits(e.score)}</td>
+        <td class="c b"></td>
       </tr>`;
     })
     .join('');
@@ -574,7 +565,7 @@ export function buildPromotionReportHtml(
         <td>${escapeHtml(e.note || e.category)}</td>
         <td class="c">${toPersianDigits(persianDate(e.dateMillis))}</td>
         <td class="c">${escapeHtml(e.approver || '')}</td>
-        <td class="c b">${toPersianDigits(e.score)}</td>
+        <td class="c b"></td>
       </tr>`;
     })
     .join('');
@@ -621,25 +612,10 @@ export function buildPromotionReportHtml(
         <td class="c">${em}</td>
         <td class="c">${ey}</td>
         <td class="c">${e.durationMonths ? toPersianDigits(e.durationMonths) : ''}</td>
-        <td class="c b">${toPersianDigits(e.score)}</td>
+        <td class="c b"></td>
       </tr>`;
     })
     .join('');
-
-  // Summary breakdown for Page 5
-  const validArticleIds = new Set(['journal_isc', 'journal_promo', 'journal_review', 'journal_thesis']);
-  const validArticleSum =
-    Math.round(
-      researchEntries
-        .filter((e) => validArticleIds.has(e.researchSubType || '') || (!e.researchSubType && e.category.includes('پژوهشی')))
-        .reduce((s, e) => s + (Number.isFinite(e.score) ? e.score : 0), 0) * 100,
-    ) / 100;
-  const techSum =
-    Math.round(
-      techEntries.reduce((s, e) => s + (Number.isFinite(e.score) ? e.score : 0), 0) * 100,
-    ) / 100;
-  const otherResearchSum =
-    Math.round((summary.totals.research - validArticleSum - techSum) * 100) / 100;
 
   return `<!doctype html>
 <html lang="fa" dir="rtl">
@@ -1022,7 +998,7 @@ export function buildPromotionReportHtml(
         ${art1Rows}
         <tr class="sum-row">
           <td colspan="6" style="font-weight:700;text-align:right;padding-right:12px;">جمع امتیازات</td>
-          <td class="c b">${toPersianDigits(summary.totals.cultural)}</td>
+          <td class="c b"></td>
         </tr>
         <tr class="sig-row">
           <td colspan="2">امضاء عضو هیات علمی</td>
@@ -1105,7 +1081,7 @@ export function buildPromotionReportHtml(
         <tr class="sum-row">
           <td colspan="7" style="text-align:left;padding-left:10px;font-weight:700;">جمع امتیازات</td>
           <td class="c b">${config.autoTeaching ? toPersianDigits(config.autoTeaching.totalEffectiveCredits) : ''}</td>
-          <td class="c b">${toPersianDigits(summary.totals.educational)}</td>
+          <td class="c b"></td>
         </tr>
         <tr class="sig-row">
           <td colspan="3">امضاء عضو هیات علمی</td>
@@ -1266,14 +1242,14 @@ export function buildPromotionReportHtml(
             <col style="width:26%;" />
           </colgroup>
           <tbody>
-            <tr><td>امتیاز ماده (۱)</td><td class="c b">${toPersianDigits(summary.totals.cultural)}</td></tr>
-            <tr><td>امتیاز ماده (۲)</td><td class="c b">${toPersianDigits(summary.totals.educational)}</td></tr>
-            <tr><td class="b">امتیاز ماده (۳)</td><td class="c b">${toPersianDigits(summary.totals.research)}</td></tr>
-            <tr><td style="padding-right:18px;">مقاله معتبر</td><td class="c">${toPersianDigits(validArticleSum)}</td></tr>
-            <tr><td style="padding-right:18px;">سایر فعالیت‌های پژوهشی</td><td class="c">${toPersianDigits(Math.max(0, otherResearchSum))}</td></tr>
-            <tr><td style="padding-right:18px;">فعالیت‌های فناوری</td><td class="c">${toPersianDigits(techSum)}</td></tr>
-            <tr><td>امتیاز ماده (۴)</td><td class="c b">${toPersianDigits(summary.totals.executive)}</td></tr>
-            <tr style="background:#f1f5f9;"><td class="b" style="font-size:8.8px;">جمع امتیازات لازم (فرهنگی، آموزشی، پژوهشی و علمی-اجرایی)</td><td class="c b">${toPersianDigits(summary.totalEarned)}</td></tr>
+            <tr><td>امتیاز ماده (۱)</td><td class="c b"></td></tr>
+            <tr><td>امتیاز ماده (۲)</td><td class="c b"></td></tr>
+            <tr><td class="b">امتیاز ماده (۳)</td><td class="c b"></td></tr>
+            <tr><td style="padding-right:18px;">مقاله معتبر</td><td class="c"></td></tr>
+            <tr><td style="padding-right:18px;">سایر فعالیت‌های پژوهشی</td><td class="c"></td></tr>
+            <tr><td style="padding-right:18px;">فعالیت‌های فناوری</td><td class="c"></td></tr>
+            <tr><td>امتیاز ماده (۴)</td><td class="c b"></td></tr>
+            <tr style="background:#f1f5f9;"><td class="b" style="font-size:8.8px;">جمع امتیازات لازم (فرهنگی، آموزشی، پژوهشی و علمی-اجرایی)</td><td class="c b"></td></tr>
             <tr><td>امتیاز ذخیره پژوهشی ۲ سال قبل</td><td class="c">${state.reservedResearch2YearsAgo !== undefined ? toPersianDigits(state.reservedResearch2YearsAgo) : ''}</td></tr>
             <tr><td>امتیاز ذخیره پژوهشی ۱ سال قبل</td><td class="c">${state.reservedResearch1YearAgo !== undefined ? toPersianDigits(state.reservedResearch1YearAgo) : ''}</td></tr>
             <tr><td>امتیاز ذخیره پژوهشی سال جاری</td><td class="c">${state.reservedResearchCurrentYear !== undefined ? toPersianDigits(state.reservedResearchCurrentYear) : ''}</td></tr>

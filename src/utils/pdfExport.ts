@@ -216,7 +216,8 @@ function swapRtlParensForHtml2Canvas(doc: Document): void {
 export async function exportPromotionFormPdf(
   config: PromotionReportConfig,
   state: FacultyPointsState,
-): Promise<{ filename: string }> {
+  options?: { download?: boolean },
+): Promise<{ filename: string; bytes: Uint8Array }> {
   const html = buildPromotionReportHtml(config, state);
   const renderWidth = 1100;
   const { doc, cleanup } = await mountOffscreenIframe(html, renderWidth, 760);
@@ -289,8 +290,10 @@ export async function exportPromotionFormPdf(
 
     const bytes = await pdf.save();
     const filename = `rotbeban-form-${persianDate(Date.now()).replace(/\//g, '-')}.pdf`;
-    downloadPdfBytes(bytes, filename);
-    return { filename };
+    if (options?.download !== false) {
+      downloadPdfBytes(bytes, filename);
+    }
+    return { filename, bytes };
   } finally {
     cleanup();
   }
@@ -558,7 +561,8 @@ function buildFallbackAttachmentPageHtml(
 export async function exportAttachmentsDossierPdf(
   config: PromotionReportConfig,
   state: FacultyPointsState,
-): Promise<{ filename: string; attachmentCount: number; skippedCount: number }> {
+  options?: { download?: boolean },
+): Promise<{ filename: string; bytes: Uint8Array | null; attachmentCount: number; skippedCount: number }> {
   const relevantEntries = state.entries.filter((entry) => {
     if (!entry.attachment) return false;
     if (entry.article === 'cultural') {
@@ -570,7 +574,7 @@ export async function exportAttachmentsDossierPdf(
   });
 
   if (relevantEntries.length === 0) {
-    return { filename: '', attachmentCount: 0, skippedCount: 0 };
+    return { filename: '', bytes: null, attachmentCount: 0, skippedCount: 0 };
   }
 
   const grouped = ARTICLE_ORDER.map((article) => ({
@@ -817,10 +821,13 @@ export async function exportAttachmentsDossierPdf(
 
   const outBytes = await outPdf.save();
   const filename = `rotbeban-attachments-${persianDate(Date.now()).replace(/\//g, '-')}.pdf`;
-  downloadPdfBytes(outBytes, filename);
+  if (options?.download !== false) {
+    downloadPdfBytes(outBytes, filename);
+  }
 
   return {
     filename,
+    bytes: outBytes,
     attachmentCount: totalCount,
     skippedCount,
   };

@@ -130,7 +130,7 @@ export function computeAutoTeachingCourses(
     const baseCredits =
       typeof c.credits === 'number' && Number.isFinite(c.credits) && c.credits > 0
         ? c.credits
-        : 0;
+        : 2;
     const multiplier: 1 | 2 = studentCount >= 40 ? 2 : 1;
     const effectiveCredits = Math.round(baseCredits * multiplier * 100) / 100;
     const semesterHalf = detectSemesterHalf(c.term);

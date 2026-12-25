@@ -8,7 +8,6 @@ import {
   Clock,
   Pencil,
   Plus,
-  Sparkles,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -18,6 +17,7 @@ import { UpcomingClassInfo } from '../utils/reminders';
 import { getThemeMeta } from '../utils/themes';
 import { formatCourseSchedule, persianFullDate, toPersianDigits } from '../utils/persian';
 import { EmptyState, ModalDialog } from './CommonUI';
+import { HeroBannerActions } from './HeroBannerActions';
 
 interface HomeScreenProps {
   courses: Course[];
@@ -31,6 +31,9 @@ interface HomeScreenProps {
   onOpen: (course: Course) => void;
   onEdit: (course: Course) => void;
   onDelete: (course: Course) => void;
+  onBack?: () => void;
+  onOpenSettings?: () => void;
+  onOpenAbout?: () => void;
 }
 
 const CARD_ACCENTS = [
@@ -69,6 +72,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpen,
   onEdit,
   onDelete,
+  onBack,
+  onOpenSettings,
+  onOpenAbout,
 }) => {
   const heroFilter = getThemeMeta(theme).heroFilter;
   const totalSessionsCount = Object.values(sessionCounts).reduce((sum, n) => sum + n, 0);
@@ -165,56 +171,65 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   };
 
   return (
-    <div className="flex flex-col flex-1 px-4 pt-3.5 pb-24 gap-4">
-      {/* Emerald-Teal Glassmorphic Hero Banner */}
-      <div className="relative overflow-hidden rounded-[24px] px-4 py-4 min-h-[148px] bg-[#065347] text-white shadow-[0_12px_28px_rgba(6,95,82,0.26)] flex flex-col justify-between gap-4">
-        <img
-          src={heroBannerBg}
-          alt=""
-          aria-hidden="true"
-          style={heroFilter !== 'none' ? { filter: heroFilter } : undefined}
-          className="absolute inset-0 w-full h-full object-cover object-right pointer-events-none select-none transition-[filter] duration-300"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-[#043D34]/65 via-[#065347]/20 to-transparent pointer-events-none"
+    <div className="flex flex-col flex-1 px-3.5 pt-2.5 pb-24 gap-3">
+      {/* Hero Banner with embedded logo, title & top-left controls */}
+      <div className="relative">
+        <HeroBannerActions
+          onBack={onBack}
+          onOpenSettings={onOpenSettings}
+          onOpenAbout={onOpenAbout}
         />
 
-        {/* Top text block aligned over clean dark left area, keeping cap visible on right */}
-        <div className="relative z-10 flex flex-col items-end gap-1.5 w-full">
-          <div dir="rtl" className="flex items-center gap-1.5">
-            <Sparkles className="w-4 h-4 text-emerald-200 shrink-0" strokeWidth={2} />
-            <h2 className="text-[20px] font-extrabold text-white leading-snug drop-shadow-xs">
-              حضوربان کلاس‌ها
-            </h2>
-          </div>
-          <span
-            dir="rtl"
-            className="text-[12.5px] font-medium text-white/90 flex items-center gap-1.5"
-          >
-            <CalendarDays className="w-4 h-4 text-emerald-100 shrink-0" strokeWidth={1.9} />
-            <span>{todayLabel}</span>
-          </span>
-        </div>
+        <div className="relative overflow-hidden rounded-[22px] px-4 py-3.5 min-h-[126px] bg-[#065347] text-white shadow-[0_12px_26px_rgba(6,95,82,0.24)] flex flex-col justify-between gap-3">
+          <img
+            src={heroBannerBg}
+            alt=""
+            aria-hidden="true"
+            style={heroFilter !== 'none' ? { filter: heroFilter } : undefined}
+            className="absolute inset-0 w-full h-full object-cover object-right pointer-events-none select-none transition-[filter] duration-300"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-l from-slate-950/60 via-slate-950/30 to-slate-950/20 pointer-events-none"
+          />
 
-        {/* Bottom glass capsule stat pills */}
-        <div className="relative z-10 flex items-center justify-end gap-1.5 sm:gap-2 flex-nowrap">
-          <div className="rounded-full bg-[#074F44]/55 border border-white/25 backdrop-blur-sm px-2.5 sm:px-3 py-1.5 text-[11.5px] sm:text-[12.5px] font-bold text-white inline-flex items-center gap-1 sm:gap-1.5 tabular-nums whitespace-nowrap shrink-0">
-            <CalendarDays className="w-3.5 h-3.5 text-emerald-100 shrink-0" strokeWidth={2} />
-            <span>{toPersianDigits(totalSessionsCount)}</span>
-            <span className="font-medium text-white/95">جلسه</span>
+          {/* Right side: frameless logo + title + date */}
+          <div className="relative z-10 flex items-center gap-2.5 pl-20">
+            <img
+              src="/hozorban-logo.png"
+              alt="حضوربان"
+              className="w-11 h-11 object-contain shrink-0 brightness-0 invert drop-shadow-[0_2px_6px_rgba(0,0,0,0.25)]"
+            />
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <h1 className="text-[21px] font-extrabold text-white leading-tight drop-shadow-xs truncate">
+                حضوربان
+              </h1>
+              <span className="text-[12px] font-medium text-white/90 flex items-center gap-1 whitespace-nowrap">
+                <CalendarDays className="w-3.5 h-3.5 text-white/85 shrink-0" strokeWidth={1.9} />
+                <span>{todayLabel}</span>
+              </span>
+            </div>
           </div>
 
-          <div className="rounded-full bg-[#074F44]/55 border border-white/25 backdrop-blur-sm px-2.5 sm:px-3 py-1.5 text-[11.5px] sm:text-[12.5px] font-bold text-white inline-flex items-center gap-1 sm:gap-1.5 tabular-nums whitespace-nowrap shrink-0">
-            <Users className="w-3.5 h-3.5 text-emerald-100 shrink-0" strokeWidth={2} />
-            <span>{toPersianDigits(totalStudentsCount)}</span>
-            <span className="font-medium text-white/95">دانشجو</span>
-          </div>
+          {/* Bottom glass capsule stat pills */}
+          <div className="relative z-10 flex items-center justify-end gap-1.5 flex-nowrap">
+            <div className="rounded-full bg-black/25 border border-white/25 backdrop-blur-sm px-2.5 py-1 text-[11.5px] font-bold text-white inline-flex items-center gap-1 tabular-nums whitespace-nowrap shrink-0">
+              <CalendarDays className="w-3.5 h-3.5 text-white/90 shrink-0" strokeWidth={2} />
+              <span>{toPersianDigits(totalSessionsCount)}</span>
+              <span className="font-medium text-white/95">جلسه</span>
+            </div>
 
-          <div className="rounded-full bg-[#074F44]/55 border border-white/25 backdrop-blur-sm px-2.5 sm:px-3 py-1.5 text-[11.5px] sm:text-[12.5px] font-bold text-white inline-flex items-center gap-1 sm:gap-1.5 tabular-nums whitespace-nowrap shrink-0">
-            <BookOpen className="w-3.5 h-3.5 text-emerald-100 shrink-0" strokeWidth={2} />
-            <span>{toPersianDigits(courses.length)}</span>
-            <span className="font-medium text-white/95">کلاس</span>
+            <div className="rounded-full bg-black/25 border border-white/25 backdrop-blur-sm px-2.5 py-1 text-[11.5px] font-bold text-white inline-flex items-center gap-1 tabular-nums whitespace-nowrap shrink-0">
+              <Users className="w-3.5 h-3.5 text-white/90 shrink-0" strokeWidth={2} />
+              <span>{toPersianDigits(totalStudentsCount)}</span>
+              <span className="font-medium text-white/95">دانشجو</span>
+            </div>
+
+            <div className="rounded-full bg-black/25 border border-white/25 backdrop-blur-sm px-2.5 py-1 text-[11.5px] font-bold text-white inline-flex items-center gap-1 tabular-nums whitespace-nowrap shrink-0">
+              <BookOpen className="w-3.5 h-3.5 text-white/90 shrink-0" strokeWidth={2} />
+              <span>{toPersianDigits(courses.length)}</span>
+              <span className="font-medium text-white/95">کلاس</span>
+            </div>
           </div>
         </div>
       </div>
@@ -246,9 +261,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       )}
 
       {/* Section Heading */}
-      <div className="flex items-center justify-between px-0.5 pt-1 gap-2">
-        <h3 className="text-[17px] font-extrabold text-[#0F172A] shrink-0">کلاس‌های من</h3>
-        <span className="text-[12.5px] font-bold text-[#0F6A52] truncate">
+      <div className="flex items-center justify-between px-0.5 pt-0.5 gap-2">
+        <h3 className="text-[15.5px] font-extrabold text-[#0F172A] shrink-0">کلاس‌های من</h3>
+        <span className="text-[12px] font-bold text-[#0F6A52] truncate">
           {headerTermLabel}
         </span>
       </div>
@@ -317,7 +332,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           />
         </div>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
           {visibleCourses.map((course, idx) => {
             const accent = CARD_ACCENTS[idx % CARD_ACCENTS.length];
             const sCount = studentCounts[course.id] ?? 0;
@@ -353,35 +368,33 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   }
                   onOpen(course);
                 }}
-                className={`group relative overflow-hidden rounded-[20px] bg-white px-3.5 pr-4 py-3.5 shadow-[0_3px_14px_rgba(15,23,42,0.05)] border border-slate-100 flex items-center justify-between gap-2.5 cursor-pointer hover:shadow-[0_6px_18px_rgba(15,23,42,0.08)] active:scale-[0.99] transition-all select-none ${
+                className={`group relative overflow-hidden rounded-[16px] bg-white px-3 pr-3.5 py-2.5 shadow-[0_2px_10px_rgba(15,23,42,0.045)] border border-slate-100 flex items-center justify-between gap-2 cursor-pointer hover:shadow-[0_5px_14px_rgba(15,23,42,0.08)] active:scale-[0.99] transition-all select-none ${
                   course.isActive ? '' : 'opacity-70'
                 }`}
               >
                 {/* Right-edge colored accent bar (RTL start edge) */}
                 <span
                   aria-hidden="true"
-                  className="absolute top-2 bottom-2 right-0 w-[4px] rounded-l-full"
+                  className="absolute top-2 bottom-2 right-0 w-[3.5px] rounded-l-full"
                   style={{ backgroundColor: course.isActive ? accent.strip : '#CBD5E1' }}
                 />
 
-                {/* Right: Book Icon Badge + Course Title & Schedule */}
-                <div className="flex items-center gap-3 min-w-0 flex-1">
+                {/* Right: Compact Book Icon Badge + Course Title & Schedule */}
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
                   <div
-                    className={`w-11 h-11 rounded-[14px] flex items-center justify-center shrink-0 ${
+                    className={`w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 ${
                       course.isActive ? `${accent.iconBg} ${accent.iconColor}` : 'bg-slate-100 text-slate-400'
                     }`}
                   >
-                    <BookOpen className="w-5 h-5" strokeWidth={2} />
+                    <BookOpen className="w-[18px] h-[18px]" strokeWidth={2} />
                   </div>
 
-                  <div className="flex flex-col gap-1 min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <p className="text-[16px] font-extrabold text-[#0F172A] leading-snug truncate">
-                        {course.title}
-                      </p>
-                    </div>
-                    <p className="inline-flex items-center gap-1 text-[12.5px] text-slate-500 truncate tabular-nums">
-                      <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                    <p className="text-[14.5px] font-extrabold text-[#0F172A] leading-tight truncate">
+                      {course.title}
+                    </p>
+                    <p className="inline-flex items-center gap-1 text-[11.5px] text-slate-500 truncate tabular-nums leading-tight">
+                      <Clock className="w-3 h-3 text-slate-400 shrink-0" />
                       <span className="truncate">
                         {subtitle}
                         {!course.isActive && (schedule || course.description.trim()) ? ' · آرشیو' : ''}
@@ -391,13 +404,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </div>
 
                 {/* Vertical subtle divider */}
-                <span aria-hidden="true" className="w-px h-10 bg-slate-200/80 shrink-0" />
+                <span aria-hidden="true" className="w-px h-8 bg-slate-200/80 shrink-0" />
 
-                {/* Left: Sessions Pill, Students Count & Chevron */}
-                <div className="flex items-center gap-2 shrink-0">
-                  <div className="flex flex-col items-center gap-1.5 min-w-[82px]">
+                {/* Left: Compact Sessions Pill, Students + Credits on 1 line & Chevron */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex flex-col items-center gap-1 min-w-[78px]">
                     <span
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] font-bold whitespace-nowrap tabular-nums ${
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap tabular-nums leading-tight ${
                         course.isActive
                           ? `${accent.pillBg} ${accent.pillText}`
                           : 'bg-slate-100 text-slate-500'
@@ -406,15 +419,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       <CalendarDays className="w-3 h-3 shrink-0" />
                       <span>{toPersianDigits(sesCount)} جلسه</span>
                     </span>
-                    <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-slate-700 whitespace-nowrap tabular-nums">
-                      <Users className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      <span>{sCount > 0 ? `${toPersianDigits(sCount)} دانشجو` : 'بدون دانشجو'}</span>
-                    </span>
-                    {course.credits ? (
-                      <span className="text-[10.5px] font-bold text-[var(--hb-primary-text)] whitespace-nowrap tabular-nums">
-                        {toPersianDigits(course.credits)} واحد{sCount >= 40 ? ' (×۲)' : ''}
+                    <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-slate-600 whitespace-nowrap tabular-nums leading-tight">
+                      <Users className="w-3 h-3 text-slate-400 shrink-0" />
+                      <span>
+                        {sCount > 0 ? `${toPersianDigits(sCount)} دانشجو` : 'بدون دانشجو'}
+                        {course.credits
+                          ? ` · ${toPersianDigits(course.credits)} و${sCount >= 40 ? '×۲' : ''}`
+                          : ''}
                       </span>
-                    ) : null}
+                    </span>
                   </div>
                   <ChevronLeft className="w-4 h-4 text-slate-400 group-hover:text-[#0F766E] transition-colors shrink-0" />
                 </div>

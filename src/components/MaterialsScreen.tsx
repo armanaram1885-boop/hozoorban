@@ -19,7 +19,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import heroBannerBg from '../assets/images/hero_banner_bg_1797776690683.jpg';
 import type {
+  AppThemeId,
   Course,
   CourseMaterialItem,
   MaterialKind,
@@ -43,7 +45,9 @@ import {
   saveAttachmentFile,
 } from '../utils/fileDb';
 import { jalaliToMillis, normalizeDigits, persianDate, toPersianDigits } from '../utils/persian';
+import { getThemeMeta } from '../utils/themes';
 import { ModalDialog } from './CommonUI';
+import { HeroBannerActions } from './HeroBannerActions';
 import { DateField, JalaliDatePickerDialog } from './JalaliDatePicker';
 import {
   buildExamPaperHtml,
@@ -52,6 +56,7 @@ import {
 } from '../utils/printTemplates';
 
 interface MaterialsScreenProps {
+  theme?: AppThemeId;
   courses: Course[];
   activeTerm?: string;
   initialCourseId?: number | null;
@@ -61,6 +66,9 @@ interface MaterialsScreenProps {
   state: MaterialsState;
   onChange: (updater: (prev: MaterialsState) => MaterialsState) => void;
   onNotify: (msg: string) => void;
+  onBack?: () => void;
+  onOpenSettings?: () => void;
+  onOpenAbout?: () => void;
 }
 
 const MATERIAL_KIND_META: Record<
@@ -105,6 +113,7 @@ const EXAM_TAG_LABEL: Record<QuestionExamTag, string> = {
 };
 
 export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
+  theme = 'emerald',
   courses,
   activeTerm,
   initialCourseId,
@@ -114,7 +123,13 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
   state,
   onChange,
   onNotify,
+  onBack,
+  onOpenSettings,
+  onOpenAbout,
 }) => {
+  const heroFilter = getThemeMeta(theme).heroFilter;
+  const handoutCount = state.materials.filter((m) => m.kind === 'handout').length;
+  const slidesCount = state.materials.filter((m) => m.kind === 'slides').length;
   const [tab, setTab] = useState<'materials' | 'questions'>('materials');
   const [search, setSearch] = useState('');
   const [courseFilter, setCourseFilter] = useState<string>(
@@ -448,7 +463,76 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col px-4 pt-3 pb-36 gap-3.5">
+    <div className="flex-1 flex flex-col px-3.5 pt-2.5 pb-36 gap-3.5">
+      {/* Hero Banner with embedded frameless logo, title & top-left controls */}
+      <div className="relative">
+        <HeroBannerActions
+          onBack={onBack}
+          onOpenSettings={onOpenSettings}
+          onOpenAbout={onOpenAbout}
+        />
+
+        <div className="relative overflow-hidden rounded-[22px] px-4 py-3.5 min-h-[120px] bg-[#065347] text-white shadow-[0_12px_26px_rgba(6,95,82,0.24)] flex flex-col justify-between gap-3">
+          <img
+            src={heroBannerBg}
+            alt=""
+            aria-hidden="true"
+            style={heroFilter !== 'none' ? { filter: heroFilter } : undefined}
+            className="absolute inset-0 w-full h-full object-cover object-right pointer-events-none select-none transition-[filter] duration-300"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-l from-slate-950/60 via-slate-950/30 to-slate-950/20 pointer-events-none"
+          />
+
+          {/* Right side: frameless modern open-book logo + title */}
+          <div className="relative z-10 flex items-center gap-2.5 pl-20">
+            <svg viewBox="0 0 48 48" className="w-11 h-11 shrink-0 drop-shadow-[0_2px_8px_rgba(0,0,0,0.26)]" aria-hidden="true">
+              <defs>
+                <linearGradient id="hero-db-gd" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#FFF0B8" />
+                  <stop offset="55%" stopColor="#E5C158" />
+                  <stop offset="100%" stopColor="#C49A28" />
+                </linearGradient>
+              </defs>
+              <path d="M4 33 C11 29.2 18 30 24 34.8 C30 30 37 29.2 44 33 L44 36.2 C36.5 32.5 29.5 33.4 24 38 C18.5 33.4 11.5 32.5 4 36.2 Z" fill="url(#hero-db-gd)" />
+              <path d="M6 15.5 C12.5 12.6 18.8 13.8 23.2 18 L23.2 33.5 C18.4 29.5 12.2 28.8 6 31.6 Z" fill="#FFFFFF" fillOpacity="0.95" />
+              <path d="M42 15.5 C35.5 12.6 29.2 13.8 24.8 18 L24.8 33.5 C29.6 29.5 35.8 28.8 42 31.6 Z" fill="#FFFFFF" fillOpacity="0.78" />
+              <path d="M10.5 19.8 L19.5 21.4 M10.5 24 L19.5 25.5" stroke="#0F766E" strokeWidth="1.9" strokeLinecap="round" opacity="0.65" />
+              <path d="M28.5 21.4 L37.5 19.8 M28.5 25.5 L37.5 24" stroke="#0F766E" strokeWidth="1.9" strokeLinecap="round" opacity="0.55" />
+              <path d="M31.5 10 L37.2 10 L37.2 22.8 L34.35 19.9 L31.5 22.8 Z" fill="url(#hero-db-gd)" stroke="#FFFFFF" strokeWidth="0.8" strokeLinejoin="round" />
+            </svg>
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <h1 className="text-[21px] font-extrabold text-white leading-tight drop-shadow-xs truncate">
+                درس‌بان
+              </h1>
+              <span className="text-[11.5px] font-medium text-white/90 whitespace-nowrap">
+                جزوه‌ها، پاورپوینت‌ها و بانک سوال
+              </span>
+            </div>
+          </div>
+
+          {/* Bottom glass capsule stat pills */}
+          <div className="relative z-10 flex items-center justify-end gap-1.5 flex-nowrap">
+            <div className="rounded-full bg-black/25 border border-white/25 backdrop-blur-sm px-2.5 py-1 text-[11.5px] font-bold text-white inline-flex items-center gap-1 tabular-nums whitespace-nowrap shrink-0">
+              <FileText className="w-3.5 h-3.5 text-white/90 shrink-0" strokeWidth={2} />
+              <span>{toPersianDigits(handoutCount)}</span>
+              <span className="font-medium text-white/95">جزوه</span>
+            </div>
+            <div className="rounded-full bg-black/25 border border-white/25 backdrop-blur-sm px-2.5 py-1 text-[11.5px] font-bold text-white inline-flex items-center gap-1 tabular-nums whitespace-nowrap shrink-0">
+              <Presentation className="w-3.5 h-3.5 text-white/90 shrink-0" strokeWidth={2} />
+              <span>{toPersianDigits(slidesCount)}</span>
+              <span className="font-medium text-white/95">پاورپوینت</span>
+            </div>
+            <div className="rounded-full bg-black/25 border border-white/25 backdrop-blur-sm px-2.5 py-1 text-[11.5px] font-bold text-white inline-flex items-center gap-1 tabular-nums whitespace-nowrap shrink-0">
+              <HelpCircle className="w-3.5 h-3.5 text-white/90 shrink-0" strokeWidth={2} />
+              <span>{toPersianDigits(state.questions.length)}</span>
+              <span className="font-medium text-white/95">سوال</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Segmented Tabs */}
       <div className="grid grid-cols-2 gap-1 p-1 rounded-[16px] bg-slate-200/70">
         <button
