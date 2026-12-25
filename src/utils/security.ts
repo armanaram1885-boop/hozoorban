@@ -44,6 +44,34 @@ export function loadAppSettings(): AppSettings {
         typeof parsed.professorName === 'string' && parsed.professorName.trim().length > 0
           ? parsed.professorName.trim()
           : undefined,
+      faculty:
+        typeof parsed.faculty === 'string' && parsed.faculty.trim().length > 0
+          ? parsed.faculty.trim()
+          : undefined,
+      department:
+        typeof parsed.department === 'string' && parsed.department.trim().length > 0
+          ? parsed.department.trim()
+          : undefined,
+      employmentType:
+        typeof parsed.employmentType === 'string' && parsed.employmentType.trim().length > 0
+          ? parsed.employmentType.trim()
+          : undefined,
+      academicRank:
+        typeof parsed.academicRank === 'string' && parsed.academicRank.trim().length > 0
+          ? parsed.academicRank.trim()
+          : undefined,
+      currentGrade:
+        typeof parsed.currentGrade === 'string' && parsed.currentGrade.trim().length > 0
+          ? parsed.currentGrade.trim()
+          : undefined,
+      lastPromotionDate:
+        typeof parsed.lastPromotionDate === 'string' && parsed.lastPromotionDate.trim().length > 0
+          ? parsed.lastPromotionDate.trim()
+          : undefined,
+      requestedGrade:
+        typeof parsed.requestedGrade === 'string' && parsed.requestedGrade.trim().length > 0
+          ? parsed.requestedGrade.trim()
+          : undefined,
       universityName:
         typeof parsed.universityName === 'string' && parsed.universityName.trim().length > 0
           ? parsed.universityName.trim()

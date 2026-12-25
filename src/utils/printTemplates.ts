@@ -3,10 +3,11 @@ import type {
   QuestionBankItem,
 } from '../types';
 import {
-  FACULTY_ARTICLES,
+  type AutoTeachingSummary,
   type PromotionWindow,
   computePointsSummary,
   classifyPromotionPeriod,
+  isCulturalInCurrentRank,
 } from '../data/pointsStore';
 import { persianDate, toPersianDigits } from './persian';
 
@@ -363,8 +364,29 @@ export interface PromotionReportConfig {
   universityName: string;
   universityLogoSrc: string;
   professorName: string;
+  faculty?: string;
+  department?: string;
+  employmentType?: string;
+  academicRank?: string;
+  currentGrade?: string;
+  lastPromotionDate?: string;
+  requestedGrade?: string;
   promotionWindow: PromotionWindow | null;
   period: 'current' | 'before' | 'after' | 'all';
+  autoTeaching?: AutoTeachingSummary;
+}
+
+function splitJalali(jalaliStr?: string): [string, string, string] {
+  if (!jalaliStr?.trim()) return ['', '', ''];
+  const parts = jalaliStr.trim().split('/');
+  if (parts.length !== 3) return ['', '', ''];
+  return [toPersianDigits(parts[2]), toPersianDigits(parts[1]), toPersianDigits(parts[0])];
+}
+
+function padRows<T>(items: T[], minRows: number): Array<T | null> {
+  const out: Array<T | null> = [...items];
+  while (out.length < minRows) out.push(null);
+  return out;
 }
 
 export function buildPromotionReportHtml(
@@ -372,171 +394,908 @@ export function buildPromotionReportHtml(
   state: FacultyPointsState,
 ): string {
   const logoUrl = escapeHtml(config.universityLogoSrc || '/university-logo.png');
-  const uniName = escapeHtml(config.universityName || 'دانشگاه حضرت معصومه (س)');
+  const uniName = escapeHtml(config.universityName || 'دانشگاه حضرت معصومه(س)');
+  const extraEdu = config.autoTeaching?.totalEffectiveCredits ?? 0;
+
   const summary = computePointsSummary(state, {
     promotionWindow: config.promotionWindow,
     period: config.period,
+    extraEducationalScore: extraEdu,
+    currentRank: config.academicRank,
   });
 
-  const periodLabel =
-    config.period === 'all'
-      ? 'کل سوابق ثبت‌شده'
-      : config.period === 'before'
-        ? 'پیش از سال ترفیع جاری'
-        : config.period === 'after'
-          ? 'پس از سال ترفیع جاری'
-          : config.promotionWindow
-            ? `سال ترفیع جاری (${config.promotionWindow.startLabel} تا ${config.promotionWindow.endLabel})`
-            : 'کل سوابق ثبت‌شده';
-
   const filteredEntries = state.entries.filter((entry) => {
+    if (entry.article === 'cultural') {
+      if (config.period === 'all') return true;
+      return isCulturalInCurrentRank(entry, config.academicRank);
+    }
     if (config.period === 'all' || !config.promotionWindow) return true;
     return classifyPromotionPeriod(entry.dateMillis, config.promotionWindow) === config.period;
   });
 
-  const articleSections = FACULTY_ARTICLES.map((art) => {
-    const rows = filteredEntries
-      .filter((e) => e.article === art.id)
-      .sort((a, b) => b.dateMillis - a.dateMillis);
+  const culturalEntries = filteredEntries.filter((e) => e.article === 'cultural');
+  const eduManualEntries = filteredEntries.filter((e) => e.article === 'educational');
+  const researchEntries = filteredEntries.filter(
+    (e) => e.article === 'research' && e.researchKind !== 'technology',
+  );
+  const techEntries = filteredEntries.filter(
+    (e) => e.article === 'research' && e.researchKind === 'technology',
+  );
+  const execEntries = filteredEntries.filter((e) => e.article === 'executive');
 
-    const rowHtml = rows.length
-      ? rows
-          .map(
-            (e, idx) => `
-          <tr>
-            <td style="text-align:center;">${toPersianDigits(idx + 1)}</td>
-            <td><strong>${escapeHtml(e.category)}</strong>${e.title && e.title !== e.category ? `<br/><span style="font-size:11px;color:#475569;">${escapeHtml(e.title)}</span>` : ''}</td>
-            <td style="text-align:center;">${toPersianDigits(persianDate(e.dateMillis))}</td>
-            <td style="text-align:center;">${escapeHtml(e.referenceCode || '—')}</td>
-            <td style="text-align:center;">${e.status === 'approved' ? 'تأییدشده' : e.status === 'pending' ? 'در حال بررسی' : 'ثبت‌شده'}</td>
-            <td style="text-align:center;font-weight:700;">${toPersianDigits(e.score)}</td>
-          </tr>`,
-          )
-          .join('')
-      : `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:10px;">موردی در این ماده ثبت نشده است.</td></tr>`;
+  // Academic year label
+  const acadYear = config.promotionWindow
+    ? `${toPersianDigits(config.promotionWindow.startDate.split('/')[0])}–${toPersianDigits(config.promotionWindow.endDate.split('/')[0])}`
+    : toPersianDigits(persianDate(Date.now()).split('/')[0]);
 
-    return `
-      <div class="art-section">
-        <div class="art-head">
-          <span>${art.number}: ${art.label}</span>
-          <span>جمع: ${toPersianDigits(summary.totals[art.id])} از ${toPersianDigits(state.targets[art.id])} امتیاز</span>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th style="width:40px;">ردیف</th>
-              <th>عنوان / شرح فعالیت</th>
-              <th style="width:92px;">تاریخ</th>
-              <th style="width:96px;">شماره مدرک</th>
-              <th style="width:82px;">وضعیت</th>
-              <th style="width:62px;">امتیاز</th>
-            </tr>
-          </thead>
-          <tbody>${rowHtml}</tbody>
-        </table>
-      </div>
-    `;
-  }).join('');
+  // Article 1 rows (exact 4 rows matching original form: numbered 1, 2, then blank rows)
+  const art1Rows = padRows(culturalEntries, 4)
+    .map((e, idx) => {
+      const rowLabel = e || idx < 2 ? toPersianDigits(idx + 1) : '';
+      if (!e) {
+        return `<tr class="data-row"><td class="c">${rowLabel}</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
+      }
+      const titleText = escapeHtml(e.category || e.title);
+      const descText = escapeHtml(e.note || (e.title !== e.category ? e.title : ''));
+      const dateTxt = toPersianDigits(persianDate(e.dateMillis));
+      const approverTxt = escapeHtml(e.approver || '');
+      const collabTxt = escapeHtml(e.collaborators || config.professorName || '');
+      return `<tr class="data-row">
+        <td class="c">${rowLabel}</td>
+        <td>${titleText}</td>
+        <td>${descText}</td>
+        <td class="c">${dateTxt}</td>
+        <td class="c">${approverTxt}</td>
+        <td>${collabTxt}</td>
+        <td class="c b">${toPersianDigits(e.score)}</td>
+      </tr>`;
+    })
+    .join('');
+
+  // Article 2 combined rows (auto from Hozorban + manual educational entries)
+  interface EduRow {
+    title: string;
+    location: string;
+    degreeLevel: 'associate' | 'bachelor' | 'master' | 'phd';
+    credits: string;
+    note?: string;
+    score?: string;
+    semesterHalf: 'first' | 'second';
+  }
+  const autoItems = config.autoTeaching?.items ?? [];
+  const combinedEdu: EduRow[] = [
+    ...autoItems.map((c) => ({
+      title: c.multiplier === 2 ? `${c.title} (${toPersianDigits(c.studentCount)} دانشجو · ضریب ۲)` : c.title,
+      location: c.teachingLocation || config.universityName || 'دانشگاه حضرت معصومه(س)',
+      degreeLevel: c.degreeLevel,
+      credits:
+        c.multiplier === 2
+          ? `${toPersianDigits(c.baseCredits)}×۲ = ${toPersianDigits(c.effectiveCredits)}`
+          : toPersianDigits(c.baseCredits),
+      score: c.effectiveCredits > 0 ? toPersianDigits(c.effectiveCredits) : '',
+      semesterHalf: c.semesterHalf,
+    })),
+    ...eduManualEntries.map((e) => ({
+      title: e.title,
+      location: e.teachingLocation || config.universityName || '',
+      degreeLevel: e.degreeLevel || 'bachelor',
+      credits: e.credits ? toPersianDigits(e.credits) : '',
+      score: toPersianDigits(e.score),
+      semesterHalf: e.semesterHalf || 'first',
+    })),
+  ];
+
+  const renderEduTable = (half: 'first' | 'second') => {
+    const items = combinedEdu.filter((r) => r.semesterHalf === half);
+    return padRows(items, 3)
+      .map((r, idx) => {
+        if (!r) {
+          return `<tr class="data-row"><td class="c">${toPersianDigits(idx + 1)}</td><td></td><td></td><td class="c"></td><td class="c"></td><td class="c"></td><td class="c"></td><td class="c"></td><td class="c"></td></tr>`;
+        }
+        return `<tr class="data-row">
+          <td class="c">${toPersianDigits(idx + 1)}</td>
+          <td>${escapeHtml(r.title)}</td>
+          <td class="c">${escapeHtml(r.location)}</td>
+          <td class="c b">${r.degreeLevel === 'associate' ? '✓' : ''}</td>
+          <td class="c b">${r.degreeLevel === 'bachelor' ? '✓' : ''}</td>
+          <td class="c b">${r.degreeLevel === 'master' ? '✓' : ''}</td>
+          <td class="c b">${r.degreeLevel === 'phd' ? '✓' : ''}</td>
+          <td class="c b">${r.credits}</td>
+          <td class="c b">${r.score ?? ''}</td>
+        </tr>`;
+      })
+      .join('');
+  };
+
+  // Article 3 Research Matrix Columns (exact order from original PDF Page 3)
+  const bookCols = [
+    { id: 'book_author', label: 'تالیف یا تصنیف' },
+    { id: 'book_reprint', label: 'تجدید چاپ' },
+    { id: 'book_review', label: 'بررسی، نقد و ویرایش' },
+    { id: 'book_critical', label: 'تصحیح انتقادی' },
+    { id: 'book_translation', label: 'ترجمه (علوم انسانی)' },
+  ];
+  const journalCols = [
+    { id: 'journal_isc', label: 'علمی - پژوهشی' },
+    { id: 'journal_promo', label: 'علمی - ترویجی' },
+    { id: 'journal_review', label: 'مروری' },
+    { id: 'journal_thesis', label: 'مستخرج از پایان‌نامه' },
+  ];
+  const confCols = [
+    { id: 'conf_full', label: 'مقاله کامل' },
+    { id: 'conf_abstract', label: 'خلاصه مقاله' },
+  ];
+  const otherResCols = [
+    { id: 'thesis_supervision', label: 'راهنمایی و مشاوره<br/>پایان‌نامه‌ها' },
+    { id: 'scientific_report', label: 'گزارش علمی یا تحلیلی' },
+    { id: 'peer_review', label: 'داوری و نظارت بر<br/>فعالیت‌های پژوهشی' },
+    { id: 'artistic_work', label: 'اثر بدیع و ارزنده هنری' },
+    { id: 'patent', label: 'اختراع و اکتشاف' },
+    { id: 'other', label: 'سایر موارد' },
+  ];
+  const allResColIds = [
+    ...bookCols.map((c) => c.id),
+    ...journalCols.map((c) => c.id),
+    ...confCols.map((c) => c.id),
+    ...otherResCols.map((c) => c.id),
+  ];
+
+  const art3Rows = padRows(researchEntries, 5)
+    .map((e, idx) => {
+      const cells = allResColIds
+        .map((id) => {
+          if (!e) return '<td class="c"></td>';
+          const matched = (e.researchSubType || (e.category.includes('پژوهشی') ? 'journal_isc' : 'other')) === id;
+          return `<td class="c b">${matched ? '✓' : ''}</td>`;
+        })
+        .join('');
+      if (!e) {
+        return `<tr class="data-row-res"><td class="c">${toPersianDigits(idx + 1)}</td><td></td><td></td>${cells}<td></td></tr>`;
+      }
+      return `<tr class="data-row-res">
+        <td class="c">${toPersianDigits(idx + 1)}</td>
+        <td>${escapeHtml(e.title)}</td>
+        <td class="c">${escapeHtml(e.trackingCode || e.referenceCode || '')}</td>
+        ${cells}
+        <td class="c b">${toPersianDigits(e.score)}</td>
+      </tr>`;
+    })
+    .join('');
+
+  // Article 3 Technology rows (Page 4)
+  const techRows = padRows(techEntries, 4)
+    .map((e, idx) => {
+      if (!e) {
+        return `<tr class="data-row-lg"><td class="c">${toPersianDigits(idx + 1)}</td><td></td><td></td><td></td><td></td><td></td></tr>`;
+      }
+      return `<tr class="data-row-lg">
+        <td class="c">${toPersianDigits(idx + 1)}</td>
+        <td>${escapeHtml(e.title)}</td>
+        <td>${escapeHtml(e.note || e.category)}</td>
+        <td class="c">${toPersianDigits(persianDate(e.dateMillis))}</td>
+        <td class="c">${escapeHtml(e.approver || '')}</td>
+        <td class="c b">${toPersianDigits(e.score)}</td>
+      </tr>`;
+    })
+    .join('');
+
+  // Article 4 Executive Matrix Columns (exact order & wording from original PDF Page 5)
+  const execCols = [
+    { id: 'conf_secretary', label: 'دبیری همایش‌های علمی' },
+    { id: 'scientific_pole', label: 'عضویت در هسته‌های علمی<br/>قطب‌های علمی کشور' },
+    { id: 'editorial_board', label: 'مدیر مسئولی، سردبیری، عضویت<br/>در هیات تحریریه نشریات علمی' },
+    { id: 'workshop_exhibition', label: 'برپایی کارگاه آموزشی<br/>و نمایشگاه پژوهشی' },
+    { id: 'website_design', label: 'طراحی و راه‌اندازی<br/>سایت کامپیوتری' },
+    { id: 'univ_ministry_exec', label: 'امور اجرایی دانشگاهها<br/>و ستاد وزارت' },
+    { id: 'msrt_committee', label: 'عضویت در کمیته‌های<br/>وزارت علوم' },
+    { id: 'park_council', label: 'عضویت در شورای پارک‌ها /<br/>مراکز رشد' },
+    { id: 'other', label: 'سایر خدمات' },
+  ];
+
+  const art4Rows = padRows(execEntries, 3)
+    .map((e, idx) => {
+      const rowLabel = e || idx < 2 ? toPersianDigits(idx + 1) : '';
+      const cells = execCols
+        .map((c) => {
+          if (!e) return '<td class="c"></td>';
+          const matched = (e.executiveSubType || 'other') === c.id;
+          return `<td class="c b">${matched ? '✓' : ''}</td>`;
+        })
+        .join('');
+      if (!e) {
+        return `<tr class="data-row-exec"><td class="c">${rowLabel}</td><td></td>${cells}<td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
+      }
+      const [od, om, oy] = splitJalali(e.orderDate);
+      const [ed, em, ey] = splitJalali(e.endDate);
+      return `<tr class="data-row-exec">
+        <td class="c">${rowLabel}</td>
+        <td>${escapeHtml(e.title)}</td>
+        ${cells}
+        <td>${escapeHtml(e.collaborators || config.professorName || '')}</td>
+        <td class="c">${escapeHtml(e.location || '')}</td>
+        <td class="c">${escapeHtml(e.orderNumber || e.referenceCode || '')}</td>
+        <td class="c">${od}</td>
+        <td class="c">${om}</td>
+        <td class="c">${oy}</td>
+        <td class="c">${ed}</td>
+        <td class="c">${em}</td>
+        <td class="c">${ey}</td>
+        <td class="c">${e.durationMonths ? toPersianDigits(e.durationMonths) : ''}</td>
+        <td class="c b">${toPersianDigits(e.score)}</td>
+      </tr>`;
+    })
+    .join('');
+
+  // Summary breakdown for Page 5
+  const validArticleIds = new Set(['journal_isc', 'journal_promo', 'journal_review', 'journal_thesis']);
+  const validArticleSum =
+    Math.round(
+      researchEntries
+        .filter((e) => validArticleIds.has(e.researchSubType || '') || (!e.researchSubType && e.category.includes('پژوهشی')))
+        .reduce((s, e) => s + (Number.isFinite(e.score) ? e.score : 0), 0) * 100,
+    ) / 100;
+  const techSum =
+    Math.round(
+      techEntries.reduce((s, e) => s + (Number.isFinite(e.score) ? e.score : 0), 0) * 100,
+    ) / 100;
+  const otherResearchSum =
+    Math.round((summary.totals.research - validArticleSum - techSum) * 100) / 100;
 
   return `<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <title>گزارش امتیازات ترفیع — ${escapeHtml(config.professorName || 'عضو هیئت علمی')}</title>
+  <title>برگه درخواست ترفیع اعضای هیات علمی — ${escapeHtml(config.professorName || '')}</title>
   <style>
-    @page { size: A4 portrait; margin: 12mm; }
+    @font-face {
+      font-family: "Vazirmatn";
+      src: url("${typeof window !== 'undefined' ? window.location.origin : ''}/fonts/Vazirmatn-Regular.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "Vazirmatn";
+      src: url("${typeof window !== 'undefined' ? window.location.origin : ''}/fonts/Vazirmatn-SemiBold.woff2") format("woff2");
+      font-weight: 600;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "Vazirmatn";
+      src: url("${typeof window !== 'undefined' ? window.location.origin : ''}/fonts/Vazirmatn-Bold.woff2") format("woff2");
+      font-weight: 700;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "Vazirmatn";
+      src: url("${typeof window !== 'undefined' ? window.location.origin : ''}/fonts/Vazirmatn-ExtraBold.woff2") format("woff2");
+      font-weight: 800;
+      font-style: normal;
+    }
+    @page { size: A4 landscape; margin: 9mm 10mm; }
     * { box-sizing: border-box; }
-    body {
+    html, body {
       font-family: "Vazirmatn", "B Nazanin", "Tahoma", sans-serif;
-      color: #0f172a;
+      color: #000000;
+      background: #ffffff;
       direction: rtl;
       margin: 0;
       padding: 0;
-      font-size: 12px;
-      line-height: 1.6;
+      font-size: 11px;
+      line-height: 1.55;
+      unicode-bidi: embed;
     }
-    .report-head {
+    .page {
+      width: 1060px;
+      min-height: 708px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      position: relative;
+      padding: 18px 20px 14px;
+      background: #ffffff;
+      margin: 0 auto;
+    }
+    .page-break {
+      page-break-before: always;
+      break-before: page;
+    }
+    .p1-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      border-bottom: 2px solid #0f6a52;
-      padding-bottom: 10px;
-      margin-bottom: 14px;
+      gap: 14px;
+      margin-bottom: 18px;
     }
-    .uni-logo { width: 58px; height: 58px; object-fit: contain; }
-    .head-text { text-align: center; flex: 1; }
-    .head-text h1 { margin: 0; font-size: 17px; color: #0f6a52; }
-    .head-text p { margin: 3px 0 0; font-size: 12px; color: #334155; }
-    .summary-grid {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 8px;
-      margin-bottom: 14px;
-    }
-    .sum-box {
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      padding: 7px 6px;
-      text-align: center;
-      background: #f8fafc;
-    }
-    .sum-box strong { display: block; font-size: 16px; color: #0f172a; }
-    .sum-box span { font-size: 11px; color: #475569; }
-    .sum-total { background: #e8f8f2; border-color: #0f766e; }
-    .art-section { margin-bottom: 14px; break-inside: avoid; }
-    .art-head {
+    .logo-slot {
+      width: 210px;
       display: flex;
-      justify-content: space-between;
-      background: #f1f5f9;
-      border: 1px solid #cbd5e1;
-      border-bottom: none;
-      padding: 5px 10px;
-      font-weight: 700;
-      font-size: 12.5px;
+      align-items: center;
+      justify-content: flex-start;
     }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { border: 1px solid #cbd5e1; padding: 5px 7px; font-size: 11.5px; }
-    th { background: #f8fafc; font-weight: 700; }
-    .signatures {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 16px;
-      margin-top: 28px;
+    .uni-logo {
+      width: 62px;
+      height: 62px;
+      object-fit: contain;
+    }
+    .p1-title {
+      flex: 1;
       text-align: center;
-      break-inside: avoid;
+      padding: 0 10px;
     }
-    .sig-box { border-top: 1px solid #334155; padding-top: 6px; font-size: 11.5px; color: #334155; }
+    .p1-title h1 {
+      margin: 0 0 6px;
+      font-size: 17px;
+      font-weight: 800;
+      line-height: 1.45;
+      color: #000;
+    }
+    .p1-title h2 {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 700;
+      line-height: 1.45;
+      color: #000;
+    }
+    .sec-box {
+      border: 1.2px solid #000;
+      padding: 8px 14px 10px;
+      width: 210px;
+      font-size: 10.5px;
+      line-height: 1.9;
+      text-align: right;
+    }
+    .sec-box-note {
+      font-size: 9px;
+      color: #334155;
+      text-align: center;
+      margin-top: 2px;
+      line-height: 1.5;
+    }
+    .art-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 14px 0 6px;
+    }
+    .art-title {
+      color: #b91c1c;
+      font-weight: 800;
+      font-size: 13px;
+      line-height: 1.55;
+      margin: 0;
+    }
+    .art-note {
+      font-size: 10px;
+      font-weight: 600;
+      color: #334155;
+      line-height: 1.5;
+    }
+    .art-sub {
+      font-size: 10.5px;
+      margin: 0 0 7px;
+      color: #111111;
+      line-height: 1.65;
+    }
+    .highlight {
+      background: #fef08a;
+      padding: 1px 5px;
+      font-weight: 700;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      margin-bottom: 6px;
+    }
+    th, td {
+      border: 1px solid #000000;
+      padding: 6px 6px 7px;
+      font-size: 10px;
+      vertical-align: middle;
+      line-height: 1.5;
+      word-wrap: break-word;
+    }
+    th {
+      background: #f1f5f9;
+      font-weight: 700;
+      text-align: center;
+    }
+    .faculty-info {
+      border: 2px solid #000;
+      margin-bottom: 18px;
+    }
+    .faculty-info th {
+      background: #ffffff;
+      font-size: 10.5px;
+      height: 36px;
+      border-bottom: 1.5px solid #000;
+    }
+    .faculty-info td {
+      height: 38px;
+      text-align: center;
+      font-weight: 700;
+      font-size: 10.8px;
+    }
+    .data-row td { height: 48px; }
+    .data-row-lg td { height: 60px; }
+    .data-row-res td { height: 46px; }
+    .data-row-exec td { height: 46px; }
+    .c { text-align: center; }
+    .b { font-weight: 700; }
+    th.v-head {
+      position: relative;
+      height: 132px;
+      padding: 0;
+      background: #f1f5f9;
+      vertical-align: middle;
+      overflow: hidden;
+    }
+    .v-label {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 124px;
+      transform: translate(-50%, -50%) rotate(-90deg);
+      transform-origin: center center;
+      text-align: center;
+      font-size: 8.6px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: #000000;
+      white-space: nowrap;
+      direction: rtl;
+    }
+    th.v-head-exec {
+      height: 158px;
+    }
+    th.v-head-exec .v-label {
+      width: 148px;
+      font-size: 8.3px;
+      line-height: 1.3;
+      white-space: normal;
+    }
+    .sum-row td {
+      height: 34px;
+      background: #fafafa;
+      font-size: 10.5px;
+    }
+    .sig-row td {
+      height: 78px;
+      vertical-align: top;
+      text-align: center;
+      font-weight: 700;
+      padding-top: 10px;
+      font-size: 10.8px;
+    }
+    .sig-row-exec td {
+      height: 60px;
+      vertical-align: top;
+      text-align: center;
+      font-weight: 700;
+      padding-top: 9px;
+      font-size: 10.5px;
+    }
+    .footnote {
+      font-size: 9.2px;
+      color: #475569;
+      margin-top: 4px;
+      line-height: 1.5;
+    }
+    .page-num {
+      margin-top: auto;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      padding-top: 10px;
+      color: #111;
+    }
+    .p5-bottom {
+      display: flex;
+      gap: 22px;
+      align-items: stretch;
+      margin-top: 14px;
+    }
+    .p5-summary {
+      width: 340px;
+      flex-shrink: 0;
+    }
+    .p5-summary table {
+      border: 1.6px solid #000;
+      margin-bottom: 0;
+    }
+    .p5-summary td {
+      padding: 4px 8px;
+      font-size: 9.6px;
+      height: 24px;
+      line-height: 1.35;
+    }
+    .p5-opinion {
+      flex: 1;
+      padding: 16px 14px;
+      font-size: 11.2px;
+      line-height: 2.25;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .cb {
+      display: inline-block;
+      width: 13px;
+      height: 13px;
+      border: 1.2px solid #000;
+      vertical-align: middle;
+      margin: 0 4px;
+    }
+    .outer-frame {
+      border: 1.6px solid #000;
+    }
     @media print {
+      .page { width: auto; min-height: 186mm; padding: 0; }
       body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     }
   </style>
 </head>
 <body>
-  <div class="report-head">
-    <img src="${logoUrl}" alt="${uniName}" class="uni-logo" />
-    <div class="head-text">
-      <h1>گزارش رسمی امتیازات ترفیع و ارزیابی هیئت علمی</h1>
-      <p>${uniName} · ${escapeHtml(config.professorName || 'عضو محترم هیئت علمی')} · ${escapeHtml(periodLabel)}</p>
+
+  <!-- PAGE 1: Header + Article 1 (Cultural) -->
+  <div class="page">
+    <div class="p1-top">
+      <div class="logo-slot">
+        <img src="${logoUrl}" alt="${uniName}" class="uni-logo" />
+      </div>
+      <div class="p1-title">
+        <h1>برگه درخواست ترفیع اعضای هیات علمی</h1>
+        <h2>${uniName}</h2>
+      </div>
+      <div class="sec-box">
+        <div>شماره: ........................</div>
+        <div>تاریخ: ........................</div>
+        <div class="sec-box-note">(ثبت شده توسط دبیرخانه)</div>
+      </div>
     </div>
-    <div style="font-size:11px;color:#475569;text-align:left;min-width:90px;">
-      تاریخ صدور:<br/><strong>${toPersianDigits(persianDate(Date.now()))}</strong>
+
+    <table class="faculty-info">
+      <colgroup>
+        <col style="width:17%;" />
+        <col style="width:13%;" />
+        <col style="width:13%;" />
+        <col style="width:10%;" />
+        <col style="width:9%;" />
+        <col style="width:9%;" />
+        <col style="width:17%;" />
+        <col style="width:12%;" />
+      </colgroup>
+      <thead>
+        <tr>
+          <th>نام و نام خانوادگی</th>
+          <th>دانشکده</th>
+          <th>گروه آموزشی</th>
+          <th>نوع استخدام</th>
+          <th>مرتبه</th>
+          <th>پایه فعلی</th>
+          <th>تاریخ آخرین ترفیع اخذ شده</th>
+          <th>پایه درخواستی جدید</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>${escapeHtml(config.professorName || '')}</td>
+          <td>${escapeHtml(config.faculty || '')}</td>
+          <td>${escapeHtml(config.department || '')}</td>
+          <td>${escapeHtml(config.employmentType || '')}</td>
+          <td>${escapeHtml(config.academicRank || '')}</td>
+          <td>${escapeHtml(config.currentGrade ? toPersianDigits(config.currentGrade) : '')}</td>
+          <td>${escapeHtml(config.lastPromotionDate ? toPersianDigits(config.lastPromotionDate) : '')}</td>
+          <td>${escapeHtml(config.requestedGrade ? toPersianDigits(config.requestedGrade) : '')}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="art-header">
+      <div class="art-title">ماده (۱) - فرهنگی</div>
+      <div class="art-note">${config.academicRank ? `تجمیعی مرتبه «${escapeHtml(config.academicRank)}» — حداقل ۱۰ امتیاز در هر مرتبه` : 'تجمیعی در مرتبه فعلی — حداقل ۱۰ امتیاز در هر مرتبه'}</div>
     </div>
+
+    <table class="outer-frame">
+      <colgroup>
+        <col style="width:42px;" />
+        <col style="width:22%;" />
+        <col style="width:23%;" />
+        <col style="width:10%;" />
+        <col style="width:12%;" />
+        <col style="width:19%;" />
+        <col style="width:10%;" />
+      </colgroup>
+      <thead>
+        <tr>
+          <th>ردیف</th>
+          <th>عنوان پیوست فرهنگی / عنوان فعالیت و همکاری موثر در اجرای امور فرهنگی</th>
+          <th>شرح فعالیت</th>
+          <th>تاریخ انجام فعالیت</th>
+          <th>مرجع تأیید کننده</th>
+          <th>نام متقاضی و همکاران به ترتیب اولویت ثبت شده</th>
+          <th>امتیاز<br/>کمیته ترفیعات</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${art1Rows}
+        <tr class="sum-row">
+          <td colspan="6" style="font-weight:700;text-align:right;padding-right:12px;">جمع امتیازات</td>
+          <td class="c b">${toPersianDigits(summary.totals.cultural)}</td>
+        </tr>
+        <tr class="sig-row">
+          <td colspan="2">امضاء عضو هیات علمی</td>
+          <td colspan="2">تائید مدیر گروه</td>
+          <td colspan="3">تائید معاونت فرهنگی دانشگاه</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="page-num">۱</div>
   </div>
 
-  <div class="summary-grid">
-    ${FACULTY_ARTICLES.map(
-      (art) => `<div class="sum-box"><strong>${toPersianDigits(summary.totals[art.id])}</strong><span>${art.shortLabel}</span></div>`,
-    ).join('')}
-    <div class="sum-box sum-total"><strong>${toPersianDigits(summary.totalEarned)}</strong><span>جمع کل (هدف ${toPersianDigits(summary.totalTarget)})</span></div>
+  <!-- PAGE 2: Article 2 (Educational) -->
+  <div class="page page-break">
+    <div class="art-header" style="margin-top:0;">
+      <div class="art-title">ماده (۲) - آموزشی</div>
+    </div>
+    <p class="art-sub"><strong>الف -</strong> دروس ارائه شده، پروژه‌های کارشناسی و سمینارهائی که در <strong>نیمسال اول</strong> سال تحصیلی ${acadYear} خاتمه یافته در این جدول قید شود.</p>
+    <table class="outer-frame">
+      <colgroup>
+        <col style="width:42px;" />
+        <col style="width:31%;" />
+        <col style="width:19%;" />
+        <col style="width:6.2%;" />
+        <col style="width:6.8%;" />
+        <col style="width:6.2%;" />
+        <col style="width:5.8%;" />
+        <col style="width:10%;" />
+        <col style="width:11%;" />
+      </colgroup>
+      <thead>
+        <tr>
+          <th rowspan="2">ردیف</th>
+          <th rowspan="2">نام درس، پروژه کارشناسی<br/>یا سمینار</th>
+          <th rowspan="2">محل تدریس</th>
+          <th colspan="4">مقطع تدریس</th>
+          <th rowspan="2">تعداد واحد</th>
+          <th rowspan="2">امتیاز کمیته<br/>ترفیعات</th>
+        </tr>
+        <tr>
+          <th>کاردانی</th>
+          <th>کارشناسی</th>
+          <th>ک. ارشد</th>
+          <th>دکتری</th>
+        </tr>
+      </thead>
+      <tbody>${renderEduTable('first')}</tbody>
+    </table>
+
+    <p class="art-sub" style="margin-top:16px;"><strong>ب -</strong> دروس ارائه شده، پروژه‌های کارشناسی و سمینارهائی که در <strong>نیمسال دوم</strong> سال تحصیلی ${acadYear} خاتمه یافته در این جدول قید شود.</p>
+    <table class="outer-frame">
+      <colgroup>
+        <col style="width:42px;" />
+        <col style="width:31%;" />
+        <col style="width:19%;" />
+        <col style="width:6.2%;" />
+        <col style="width:6.8%;" />
+        <col style="width:6.2%;" />
+        <col style="width:5.8%;" />
+        <col style="width:10%;" />
+        <col style="width:11%;" />
+      </colgroup>
+      <thead>
+        <tr>
+          <th rowspan="2">ردیف</th>
+          <th rowspan="2">نام درس، پروژه کارشناسی<br/>یا سمینار</th>
+          <th rowspan="2">محل تدریس</th>
+          <th colspan="4">مقطع تدریس</th>
+          <th rowspan="2">تعداد واحد</th>
+          <th rowspan="2">امتیاز کمیته<br/>ترفیعات</th>
+        </tr>
+        <tr>
+          <th>کاردانی</th>
+          <th>کارشناسی</th>
+          <th>ک. ارشد</th>
+          <th>دکتری</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${renderEduTable('second')}
+        <tr class="sum-row">
+          <td colspan="7" style="text-align:left;padding-left:10px;font-weight:700;">جمع امتیازات</td>
+          <td class="c b">${config.autoTeaching ? toPersianDigits(config.autoTeaching.totalEffectiveCredits) : ''}</td>
+          <td class="c b">${toPersianDigits(summary.totals.educational)}</td>
+        </tr>
+        <tr class="sig-row">
+          <td colspan="3">امضاء عضو هیات علمی</td>
+          <td colspan="3">تایید مدیر گروه</td>
+          <td colspan="3">تایید مدیر آموزش / معاونت آموزش و پژوهش دانشگاه</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="footnote">یادآوری: تعداد واحدهای تدریس به‌صورت خودکار از بخش حضوربان استخراج شده و برای کلاس‌های با ۴۰ دانشجو و بیشتر، ضریب ۲ اعمال شده است.</div>
+    <div class="page-num">۲</div>
   </div>
 
-  ${articleSections}
-
-  <div class="signatures">
-    <div class="sig-box">امضای عضو هیئت علمی</div>
-    <div class="sig-box">تأیید مدیر گروه</div>
-    <div class="sig-box">تأیید معاونت آموزشی / کمیته ترفیع</div>
+  <!-- PAGE 3: Article 3 (Research) -->
+  <div class="page page-break">
+    <div class="art-header" style="margin-top:0;">
+      <div class="art-title">ماده (۳) - پژوهشی</div>
+    </div>
+    <p class="art-sub">جدول مربوط به مقالات، کتب تالیفی و تصنیفی منتشره، طرح تحقیقاتی، گزارش علمی یا تحلیلی و سایر موارد پژوهشی مندرج در ماده ۳ آئین‌نامه ارتقاء <span class="highlight">(در سامانه پژوهش ثبت گردد)</span></p>
+    <table class="outer-frame">
+      <colgroup>
+        <col style="width:4%;" />
+        <col style="width:21%;" />
+        <col style="width:8.5%;" />
+        ${allResColIds.map(() => `<col style="width:3.5%;" />`).join('')}
+        <col style="width:7%;" />
+      </colgroup>
+      <thead>
+        <tr>
+          <th rowspan="3" style="white-space:nowrap;font-size:9px;padding:2px 1px;">ردیف</th>
+          <th rowspan="3">عنوان فعالیت پژوهشی<br/><span style="font-weight:400;font-size:9px;">(عنوان مقاله، کتاب، طرح تحقیقاتی و...)</span></th>
+          <th rowspan="3">کدرهگیری<br/>سامانه</th>
+          <th colspan="17">نوع فعالیت پژوهشی</th>
+          <th rowspan="3">امتیاز<br/>کمیته<br/>ترفیعات</th>
+        </tr>
+        <tr>
+          <th colspan="5">کتاب</th>
+          <th colspan="4">مجله</th>
+          <th colspan="2">کنفرانس</th>
+          ${otherResCols.map((c) => `<th rowspan="2" class="v-head"><div class="v-label" style="white-space:normal;">${c.label}</div></th>`).join('')}
+        </tr>
+        <tr>
+          ${bookCols.map((c) => `<th class="v-head"><div class="v-label">${c.label}</div></th>`).join('')}
+          ${journalCols.map((c) => `<th class="v-head"><div class="v-label">${c.label}</div></th>`).join('')}
+          ${confCols.map((c) => `<th class="v-head"><div class="v-label">${c.label}</div></th>`).join('')}
+        </tr>
+      </thead>
+      <tbody>
+        ${art3Rows}
+        <tr class="sig-row">
+          <td colspan="4">امضاء عضو هیات علمی</td>
+          <td colspan="9">تایید مدیر گروه</td>
+          <td colspan="8">تایید مدیر پژوهش / معاونت آموزش و پژوهش دانشگاه</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="page-num">۳</div>
   </div>
+
+  <!-- PAGE 4: Article 3 (Technology) -->
+  <div class="page page-break">
+    <div class="art-header" style="margin-top:0;">
+      <div class="art-title">ماده (۳) - فناوری</div>
+    </div>
+    <p class="art-sub">جدول مربوط به ایده پذیرفته‌شده، داشتن محصول یا خدمت نوآور، داشتن شرکت دانش‌بنیان، برپایی نمایشگاه استانی و ملی، برگزاری اردو و بازدید، و سایر موارد فناوری مندرج در ماده ۳ آئین‌نامه ارتقاء</p>
+    <table class="outer-frame">
+      <colgroup>
+        <col style="width:42px;" />
+        <col style="width:30%;" />
+        <col style="width:26%;" />
+        <col style="width:12%;" />
+        <col style="width:16%;" />
+        <col style="width:11%;" />
+      </colgroup>
+      <thead>
+        <tr>
+          <th>ردیف</th>
+          <th>عنوان فعالیت فناورانه<br/><span style="font-weight:400;font-size:9.2px;">(ایده پذیرفته‌شده، داشتن محصول یا خدمت نوآور، داشتن شرکت دانش‌بنیان، .....)</span></th>
+          <th>شرح فعالیت</th>
+          <th>تاریخ انجام</th>
+          <th>مرجع تایید کننده</th>
+          <th>امتیاز<br/>کمیته ترفیعات</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${techRows}
+        <tr class="sig-row">
+          <td colspan="2">امضاء عضو هیات علمی</td>
+          <td colspan="2">تایید مدیر گروه</td>
+          <td colspan="2">تایید مدیر ارتباط با صنعت / معاونت آموزش و پژوهش دانشگاه</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="page-num">۴</div>
+  </div>
+
+  <!-- PAGE 5: Article 4 (Executive) + Summary + Committee Decision -->
+  <div class="page page-break">
+    <div class="art-header" style="margin-top:0;">
+      <div class="art-title">ماده (۴) - فعالیت‌های علمی-اجرایی <span style="color:#000;font-weight:600;font-size:10.5px;">مندرج در موضوع ماده (۴) آئین‌نامه ارتقاء (ارائه تصویر احکام جدید الزامی است)</span></div>
+    </div>
+    <table class="outer-frame">
+      <colgroup>
+        <col style="width:3.6%;" />
+        <col style="width:11.4%;" />
+        ${execCols.map(() => `<col style="width:3.8%;" />`).join('')}
+        <col style="width:9.8%;" />
+        <col style="width:8.8%;" />
+        <col style="width:5.2%;" />
+        <col style="width:2.7%;" />
+        <col style="width:2.7%;" />
+        <col style="width:3.4%;" />
+        <col style="width:2.7%;" />
+        <col style="width:2.7%;" />
+        <col style="width:3.4%;" />
+        <col style="width:3.6%;" />
+        <col style="width:5.8%;" />
+      </colgroup>
+      <thead>
+        <tr>
+          <th rowspan="3" style="white-space:nowrap;font-size:8.5px;padding:2px 1px;">ردیف</th>
+          <th rowspan="3">عنوان فعالیت</th>
+          <th colspan="9">نوع فعالیت</th>
+          <th rowspan="3">نام متقاضی و<br/>همکاران به ترتیب<br/>مشارکت</th>
+          <th rowspan="3">محل انجام<br/>فعالیت</th>
+          <th colspan="4">مشخصات حکم ابلاغ شده</th>
+          <th colspan="3" rowspan="2">تاریخ اتمام<br/>فعالیت</th>
+          <th rowspan="3" style="font-size:8.5px;">مدت به<br/>ماه</th>
+          <th rowspan="3" style="font-size:8.5px;white-space:nowrap;">امتیاز<br/>کمیته<br/>ترفیعات</th>
+        </tr>
+        <tr>
+          ${execCols.map((c) => `<th rowspan="2" class="v-head v-head-exec"><div class="v-label">${c.label}</div></th>`).join('')}
+          <th rowspan="2" style="font-size:9px;">شماره</th>
+          <th colspan="3" style="font-size:9px;">تاریخ</th>
+        </tr>
+        <tr>
+          <th style="font-size:8.5px;padding:3px 1px;">روز</th>
+          <th style="font-size:8.5px;padding:3px 1px;">ماه</th>
+          <th style="font-size:8.5px;padding:3px 1px;">سال</th>
+          <th style="font-size:8.5px;padding:3px 1px;">روز</th>
+          <th style="font-size:8.5px;padding:3px 1px;">ماه</th>
+          <th style="font-size:8.5px;padding:3px 1px;">سال</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${art4Rows}
+        <tr class="sig-row-exec">
+          <td colspan="11">امضاء عضو هیات علمی</td>
+          <td colspan="11">تایید مدیر گروه</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="p5-bottom">
+      <div class="p5-summary">
+        <table>
+          <colgroup>
+            <col style="width:74%;" />
+            <col style="width:26%;" />
+          </colgroup>
+          <tbody>
+            <tr><td>امتیاز ماده (۱)</td><td class="c b">${toPersianDigits(summary.totals.cultural)}</td></tr>
+            <tr><td>امتیاز ماده (۲)</td><td class="c b">${toPersianDigits(summary.totals.educational)}</td></tr>
+            <tr><td class="b">امتیاز ماده (۳)</td><td class="c b">${toPersianDigits(summary.totals.research)}</td></tr>
+            <tr><td style="padding-right:18px;">مقاله معتبر</td><td class="c">${toPersianDigits(validArticleSum)}</td></tr>
+            <tr><td style="padding-right:18px;">سایر فعالیت‌های پژوهشی</td><td class="c">${toPersianDigits(Math.max(0, otherResearchSum))}</td></tr>
+            <tr><td style="padding-right:18px;">فعالیت‌های فناوری</td><td class="c">${toPersianDigits(techSum)}</td></tr>
+            <tr><td>امتیاز ماده (۴)</td><td class="c b">${toPersianDigits(summary.totals.executive)}</td></tr>
+            <tr style="background:#f1f5f9;"><td class="b" style="font-size:8.8px;">جمع امتیازات لازم (فرهنگی، آموزشی، پژوهشی و علمی-اجرایی)</td><td class="c b">${toPersianDigits(summary.totalEarned)}</td></tr>
+            <tr><td>امتیاز ذخیره پژوهشی ۲ سال قبل</td><td class="c">${state.reservedResearch2YearsAgo !== undefined ? toPersianDigits(state.reservedResearch2YearsAgo) : ''}</td></tr>
+            <tr><td>امتیاز ذخیره پژوهشی ۱ سال قبل</td><td class="c">${state.reservedResearch1YearAgo !== undefined ? toPersianDigits(state.reservedResearch1YearAgo) : ''}</td></tr>
+            <tr><td>امتیاز ذخیره پژوهشی سال جاری</td><td class="c">${state.reservedResearchCurrentYear !== undefined ? toPersianDigits(state.reservedResearchCurrentYear) : ''}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="p5-opinion">
+        <p style="margin:0;">
+          <strong>نظر کمیته ترفیع:</strong> با توجه به امتیازات کسب شده در جلسه مورخ ....................
+          کمیته ترفیعات اعضای هیات علمی ${uniName} با ترفیع سالانه آقای/خانم
+          <strong>${escapeHtml(config.professorName || '..................................')}</strong>
+          موافقت <span class="cb"></span> مخالفت <span class="cb"></span> گردید
+          و ........................ امتیاز پژوهشی برای وی قابل ذخیره می‌باشد.
+        </p>
+        <p style="margin:18px 0 6px;text-align:center;font-weight:700;">
+          اعضای کمیته ترفیعات ${uniName}
+        </p>
+      </div>
+    </div>
+    <div class="page-num">۵</div>
+  </div>
+
 </body>
 </html>`;
 }

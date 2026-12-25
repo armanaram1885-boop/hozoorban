@@ -1,8 +1,13 @@
 import type {
+  Course,
+  CourseStudentCrossRef,
+  DegreeLevel,
+  ExecutiveSubType,
   FacultyArticle,
   FacultyArticleTargets,
   FacultyPointEntry,
   FacultyPointsState,
+  ResearchSubType,
 } from '../types';
 import {
   jalaliDaysInMonth,
@@ -22,6 +27,148 @@ export const DEFAULT_ARTICLE_TARGETS: FacultyArticleTargets = {
   research: 70,
   executive: 30,
 };
+
+export const DEGREE_LEVELS: Array<{ id: DegreeLevel; label: string; shortLabel: string }> = [
+  { id: 'associate', label: 'کاردانی', shortLabel: 'کاردانی' },
+  { id: 'bachelor', label: 'کارشناسی', shortLabel: 'کارشناسی' },
+  { id: 'master', label: 'کارشناسی ارشد', shortLabel: 'ک. ارشد' },
+  { id: 'phd', label: 'دکتری', shortLabel: 'دکتری' },
+];
+
+export const RESEARCH_SUBTYPES: Array<{
+  id: ResearchSubType;
+  label: string;
+  group: 'book' | 'journal' | 'conf' | 'other';
+  isValidArticle?: boolean;
+}> = [
+  { id: 'book_author', label: 'تالیف یا تصنیف', group: 'book' },
+  { id: 'book_reprint', label: 'تجدید چاپ', group: 'book' },
+  { id: 'book_review', label: 'بررسی، نقد و ویرایش', group: 'book' },
+  { id: 'book_critical', label: 'تصحیح انتقادی', group: 'book' },
+  { id: 'book_translation', label: 'ترجمه (علوم انسانی)', group: 'book' },
+  { id: 'journal_isc', label: 'علمی - پژوهشی', group: 'journal', isValidArticle: true },
+  { id: 'journal_promo', label: 'علمی - ترویجی', group: 'journal', isValidArticle: true },
+  { id: 'journal_review', label: 'مروری', group: 'journal', isValidArticle: true },
+  { id: 'journal_thesis', label: 'مستخرج از پایان‌نامه', group: 'journal', isValidArticle: true },
+  { id: 'conf_full', label: 'مقاله کامل', group: 'conf' },
+  { id: 'conf_abstract', label: 'خلاصه مقاله', group: 'conf' },
+  { id: 'thesis_supervision', label: 'راهنمایی و مشاوره پایان‌نامه‌ها', group: 'other' },
+  { id: 'scientific_report', label: 'گزارش علمی یا تحلیلی', group: 'other' },
+  { id: 'peer_review', label: 'داوری و نظارت بر فعالیت‌های پژوهشی', group: 'other' },
+  { id: 'artistic_work', label: 'اثر بدیع و ارزنده هنری', group: 'other' },
+  { id: 'patent', label: 'اختراع و اکتشاف', group: 'other' },
+  { id: 'other', label: 'سایر موارد', group: 'other' },
+];
+
+export const EXECUTIVE_SUBTYPES: Array<{ id: ExecutiveSubType; label: string }> = [
+  { id: 'conf_secretary', label: 'دبیری همایش‌های علمی' },
+  { id: 'scientific_pole', label: 'عضویت در هسته‌های علمی قطب‌های علمی' },
+  { id: 'editorial_board', label: 'مدیر مسئولی، سردبیری، عضویت در هیات تحریریه' },
+  { id: 'workshop_exhibition', label: 'برپایی کارگاه آموزشی و نمایشگاه پژوهشی' },
+  { id: 'website_design', label: 'طراحی و راه‌اندازی سایت کامپیوتری' },
+  { id: 'univ_ministry_exec', label: 'امور اجرایی دانشگاهها و ستاد وزارت' },
+  { id: 'msrt_committee', label: 'عضویت در کمیته‌های وزارت علوم' },
+  { id: 'park_council', label: 'عضویت در شورای پارک‌ها / مراکز رشد' },
+  { id: 'other', label: 'سایر خدمات' },
+];
+
+export interface AutoTeachingCourseItem {
+  courseId: number;
+  title: string;
+  term: string;
+  semesterHalf: 'first' | 'second';
+  degreeLevel: DegreeLevel;
+  teachingLocation: string;
+  studentCount: number;
+  baseCredits: number;
+  multiplier: 1 | 2;
+  effectiveCredits: number;
+}
+
+export interface AutoTeachingSummary {
+  items: AutoTeachingCourseItem[];
+  totalBaseCredits: number;
+  totalEffectiveCredits: number;
+  firstHalfEffectiveCredits: number;
+  secondHalfEffectiveCredits: number;
+  doubledCount: number;
+}
+
+export function detectSemesterHalf(term?: string): 'first' | 'second' {
+  const t = (term ?? '').replace(/\s+/g, ' ').trim();
+  if (!t) return 'first';
+  if (
+    t.includes('دوم') ||
+    t.includes('بهمن') ||
+    t.includes('تابستان') ||
+    /[-/]2\b/.test(t) ||
+    /[-/]۲\b/.test(t)
+  ) {
+    return 'second';
+  }
+  return 'first';
+}
+
+export function computeAutoTeachingCourses(
+  courses: Course[],
+  courseStudents: CourseStudentCrossRef[],
+  defaultLocation = 'دانشگاه حضرت معصومه (س)',
+): AutoTeachingSummary {
+  const countMap: Record<number, number> = {};
+  for (const ref of courseStudents) {
+    countMap[ref.courseId] = (countMap[ref.courseId] ?? 0) + 1;
+  }
+
+  let totalBaseCredits = 0;
+  let totalEffectiveCredits = 0;
+  let firstHalfEffectiveCredits = 0;
+  let secondHalfEffectiveCredits = 0;
+  let doubledCount = 0;
+
+  const items: AutoTeachingCourseItem[] = courses.map((c) => {
+    const studentCount = countMap[c.id] ?? 0;
+    const baseCredits =
+      typeof c.credits === 'number' && Number.isFinite(c.credits) && c.credits > 0
+        ? c.credits
+        : 0;
+    const multiplier: 1 | 2 = studentCount >= 40 ? 2 : 1;
+    const effectiveCredits = Math.round(baseCredits * multiplier * 100) / 100;
+    const semesterHalf = detectSemesterHalf(c.term);
+
+    totalBaseCredits += baseCredits;
+    totalEffectiveCredits += effectiveCredits;
+    if (semesterHalf === 'second') {
+      secondHalfEffectiveCredits += effectiveCredits;
+    } else {
+      firstHalfEffectiveCredits += effectiveCredits;
+    }
+    if (multiplier === 2 && baseCredits > 0) {
+      doubledCount += 1;
+    }
+
+    return {
+      courseId: c.id,
+      title: c.title,
+      term: c.term?.trim() || '',
+      semesterHalf,
+      degreeLevel: c.degreeLevel || 'bachelor',
+      teachingLocation: c.teachingLocation?.trim() || defaultLocation,
+      studentCount,
+      baseCredits,
+      multiplier,
+      effectiveCredits,
+    };
+  });
+
+  return {
+    items,
+    totalBaseCredits: Math.round(totalBaseCredits * 100) / 100,
+    totalEffectiveCredits: Math.round(totalEffectiveCredits * 100) / 100,
+    firstHalfEffectiveCredits: Math.round(firstHalfEffectiveCredits * 100) / 100,
+    secondHalfEffectiveCredits: Math.round(secondHalfEffectiveCredits * 100) / 100,
+    doubledCount,
+  };
+}
 
 export type PromotionPeriodBucket = 'current' | 'before' | 'after';
 
@@ -70,6 +217,16 @@ export function getPromotionWindow(promotionDate?: string | null): PromotionWind
     startLabel: jalaliLabel(startDate),
     endLabel: jalaliLabel(endDate),
   };
+}
+
+/** Formats YYYY/MM/DD concisely for Persian RTL display: day/month/year right-to-left (e.g. موعد ترفیع: ۳۰/۸/۱۴۰۶). */
+export function formatShortJalali(jalaliStr?: string | null): string {
+  if (!jalaliStr?.trim()) return '';
+  const parsed = parseJalali(jalaliStr);
+  if (!parsed) return '';
+  const [y, m, d] = parsed;
+  const raw = `${d}\u200F/\u200F${m}\u200F/\u200F${y}`;
+  return raw.replace(/\d/g, (ch) => '۰۱۲۳۴۵۶۷۸۹'[Number(ch)] ?? ch);
 }
 
 export function classifyPromotionPeriod(
@@ -152,21 +309,22 @@ export const FACULTY_ARTICLES: ArticleMeta[] = [
     description: 'مقالات علمی، کتب، طرح‌های پژوهشی، همایش‌ها و دستاوردهای فناوری',
     ruleNote: 'حداقل ۴ امتیاز سالانه ضروری است که دست‌کم ۲ امتیاز آن باید از مقاله علمی-پژوهشی باشد.',
     suggestions: [
-      'مقاله علمی-پژوهشی (داخلی / JCR / Scopus / WOS)',
-      'مقاله علمی-مروری',
-      'مقاله علمی-ترویجی',
-      'مقاله در نشریات تخصصی دانشگاه',
-      'مقاله کامل یا خلاصه در همایش علمی',
-      'مقاله مستخرج از رساله',
-      'مدخل دانشنامه، دائرةالمعارف و فرهنگ',
-      'کتاب (تألیف، تصنیف، تصحیح یا ترجمه)',
-      'طرح پژوهشی برون‌دانشگاهی',
-      'ثبت اختراع داخلی یا بین‌المللی',
-      'تولید دانش فنی و اکتشاف محصول‌محور',
-      'اثر بدیع هنری، ادبی یا فلسفی',
-      'کسب رتبه در جشنواره‌های معتبر',
-      'فعالیت‌های جایگزین پژوهشی (جذب اعتبار، کارآفرینی، بین‌الملل)',
-      'همکاری علمی و سایر فعالیت‌های پژوهشی',
+      'مقالات در نشریات',
+      'مقالات در همایش',
+      'تالیف و ترجمه کتاب',
+      'پایان‌نامه',
+      'طرح پژوهشی',
+      'فعالیت در مجلات',
+      'جوایز بین‌المللی',
+      'داوری',
+      'کمیت و کیفیت تدریس',
+      'فرصت مطالعاتی',
+      'کارگاه‌های آموزشی',
+      'قرارداد',
+      'تهیه جزوه و دستور کار',
+      'اختراع و ابداعات',
+      'فعالیت در همایش‌ها',
+      'عضویت در مجامع علمی',
     ],
     accentBg: 'bg-violet-50 dark:bg-violet-500/15',
     accentText: 'text-violet-700 dark:text-violet-300',
@@ -229,6 +387,21 @@ export function loadFacultyPointsState(): FacultyPointsState {
             ? rawTargets.executive
             : DEFAULT_ARTICLE_TARGETS.executive,
       },
+      reservedResearch2YearsAgo:
+        typeof parsed.reservedResearch2YearsAgo === 'number' &&
+        Number.isFinite(parsed.reservedResearch2YearsAgo)
+          ? parsed.reservedResearch2YearsAgo
+          : undefined,
+      reservedResearch1YearAgo:
+        typeof parsed.reservedResearch1YearAgo === 'number' &&
+        Number.isFinite(parsed.reservedResearch1YearAgo)
+          ? parsed.reservedResearch1YearAgo
+          : undefined,
+      reservedResearchCurrentYear:
+        typeof parsed.reservedResearchCurrentYear === 'number' &&
+        Number.isFinite(parsed.reservedResearchCurrentYear)
+          ? parsed.reservedResearchCurrentYear
+          : undefined,
     };
   } catch {
     return { entries: [], targets: { ...DEFAULT_ARTICLE_TARGETS } };
@@ -278,15 +451,35 @@ export function deletePointEntry(state: FacultyPointsState, id: number): Faculty
   };
 }
 
+export function isCulturalInCurrentRank(
+  entry: FacultyPointEntry,
+  currentRank?: string | null,
+): boolean {
+  const rank = (currentRank ?? '').trim();
+  if (!rank) return true;
+  const entryRank = (entry.academicRank ?? '').trim();
+  if (!entryRank) return true;
+  return entryRank === rank;
+}
+
 export function computePointsSummary(
   state: FacultyPointsState,
   options?: {
     promotionWindow?: PromotionWindow | null;
     period?: 'all' | PromotionPeriodBucket;
+    extraEducationalScore?: number;
+    currentRank?: string;
   },
 ) {
   const window = options?.promotionWindow ?? null;
   const period = options?.period ?? (window ? 'current' : 'all');
+  const currentRank = options?.currentRank;
+  const extraEdu =
+    typeof options?.extraEducationalScore === 'number' &&
+    Number.isFinite(options.extraEducationalScore) &&
+    options.extraEducationalScore > 0
+      ? options.extraEducationalScore
+      : 0;
 
   const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -314,6 +507,8 @@ export function computePointsSummary(
     executive: 0,
   };
 
+  let culturalRankTotal = 0;
+  let culturalRankCount = 0;
   let entryCount = 0;
   for (const entry of state.entries) {
     const score = Number.isFinite(entry.score) ? entry.score : 0;
@@ -321,7 +516,19 @@ export function computePointsSummary(
     periodCounts[bucket] += 1;
     periodTotals[bucket] += score;
 
-    if (period === 'all' || bucket === period) {
+    if (entry.article === 'cultural' && isCulturalInCurrentRank(entry, currentRank)) {
+      culturalRankTotal += score;
+      culturalRankCount += 1;
+    }
+
+    if (entry.article === 'cultural') {
+      // Cultural points (Article 1) are tracked cumulatively per academic rank (10 pts/rank), not yearly.
+      if (period === 'all' || isCulturalInCurrentRank(entry, currentRank)) {
+        totals.cultural += score;
+        counts.cultural += 1;
+        entryCount += 1;
+      }
+    } else if (period === 'all' || bucket === period) {
       totals[entry.article] += score;
       counts[entry.article] += 1;
       entryCount += 1;
@@ -329,7 +536,10 @@ export function computePointsSummary(
   }
 
   totals.cultural = round2(totals.cultural);
-  totals.educational = round2(totals.educational);
+  culturalRankTotal = round2(culturalRankTotal);
+  totals.educational = round2(
+    totals.educational + (period === 'all' || period === 'current' ? extraEdu : 0),
+  );
   totals.research = round2(totals.research);
   totals.executive = round2(totals.executive);
 
@@ -350,6 +560,8 @@ export function computePointsSummary(
   return {
     totals,
     counts,
+    culturalRankTotal,
+    culturalRankCount,
     periodCounts,
     periodTotals,
     totalEarned,

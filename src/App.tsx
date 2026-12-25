@@ -5,10 +5,8 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowLeftRight,
-  Award,
   BarChart2,
   Bell,
-  BookOpen,
   Building2,
   CalendarDays,
   CalendarRange,
@@ -23,12 +21,10 @@ import {
   GraduationCap,
   Home,
   Info,
-  LayoutGrid,
   Lock,
   MoreVertical,
   Palette,
   Pencil,
-  Presentation,
   Settings,
   Share2,
   Shield,
@@ -59,6 +55,8 @@ import {
 } from './data/store';
 import { loadMaterialsState, saveMaterialsState } from './data/materialsStore';
 import {
+  computeAutoTeachingCourses,
+  DEGREE_LEVELS,
   getPromotionWindow,
   loadFacultyPointsState,
   saveFacultyPointsState,
@@ -73,6 +71,7 @@ import {
   AppSettings,
   ClassSession,
   Course,
+  DegreeLevel,
   FacultyPointsState,
   HozorbanDatabaseState,
   MaterialsState,
@@ -252,6 +251,16 @@ export function App() {
     return map;
   }, [termSessions]);
 
+  const autoTeaching = useMemo(
+    () =>
+      computeAutoTeachingCourses(
+        allCourses,
+        db.courseStudents,
+        settings.universityName || 'دانشگاه حضرت معصومه (س)',
+      ),
+    [allCourses, db.courseStudents, settings.universityName],
+  );
+
   const [page, setPage] = useState<Page>('home');
   const [navOrigin, setNavOrigin] = useState<'home' | 'course'>('home');
   const [selectedCourseId, setSelectedCourseId] = useState<number>(0);
@@ -286,6 +295,69 @@ export function App() {
   const [settingsSection, setSettingsSection] = useState<
     'menu' | 'profile' | 'term' | 'promotion' | 'appearance' | 'reminder' | 'security' | 'backup'
   >('menu');
+  const settingsSnapshotRef = useRef<AppSettings | null>(null);
+  const openSettingsSubSection = (
+    section: 'profile' | 'term' | 'promotion' | 'appearance' | 'reminder' | 'security' | 'backup',
+  ) => {
+    settingsSnapshotRef.current = { ...settings };
+    setSettingsSection(section);
+  };
+  const cancelSettingsSubSection = () => {
+    if (settingsSnapshotRef.current) {
+      setSettings(settingsSnapshotRef.current);
+      settingsSnapshotRef.current = null;
+    }
+    setShowPromotionDatePicker(false);
+    setShowLastPromotionDatePicker(false);
+    setShowSettingsTermPicker(false);
+    setSettingsSection('menu');
+  };
+  const saveSettingsSubSection = () => {
+    const activeSection = settingsSection;
+    const prevRank = (settingsSnapshotRef.current?.academicRank ?? '').trim();
+    const nextRank = (settings.academicRank ?? '').trim();
+    settingsSnapshotRef.current = null;
+    setShowPromotionDatePicker(false);
+    setShowLastPromotionDatePicker(false);
+    setShowSettingsTermPicker(false);
+    setSettingsSection('menu');
+
+    if (activeSection === 'profile' && nextRank !== prevRank && nextRank !== '') {
+      let archivedCount = 0;
+      const untaggedCultural = pointsState.entries.filter(
+        (e) => e.article === 'cultural' && !e.academicRank?.trim(),
+      );
+      if (untaggedCultural.length > 0) {
+        archivedCount = untaggedCultural.length;
+        const archiveLabel = prevRank || 'مرتبه قبلی';
+        setPointsState((prev) => ({
+          ...prev,
+          entries: prev.entries.map((e) =>
+            e.article === 'cultural' && !e.academicRank?.trim()
+              ? { ...e, academicRank: archiveLabel }
+              : e,
+          ),
+        }));
+      }
+      setMessage(
+        archivedCount > 0
+          ? `مرتبه علمی به «${nextRank}» تغییر یافت؛ ${toPersianDigits(archivedCount)} فعالیت فرهنگی قبلی در سابقه حفظ شد و امتیاز فرهنگی مرتبه جدید از صفر آغاز شد.`
+          : `مرتبه علمی به «${nextRank}» تغییر یافت و امتیاز فرهنگی این مرتبه از صفر محاسبه می‌شود.`,
+      );
+      return;
+    }
+
+    if (activeSection === 'promotion') {
+      const win = getPromotionWindow(settings.promotionDate);
+      setMessage(
+        win
+          ? `سال ترفیع ذخیره شد: ${win.startLabel} تا ${win.endLabel}`
+          : 'فیلتر سال ترفیع حذف و ذخیره شد.',
+      );
+    } else {
+      setMessage('تغییرات تنظیمات ذخیره شد.');
+    }
+  };
   const [pinInput, setPinInput] = useState('');
   const [pinConfirm, setPinConfirm] = useState('');
   const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
@@ -299,6 +371,7 @@ export function App() {
   const [showTermPicker, setShowTermPicker] = useState(false);
   const [showSettingsTermPicker, setShowSettingsTermPicker] = useState(false);
   const [showPromotionDatePicker, setShowPromotionDatePicker] = useState(false);
+  const [showLastPromotionDatePicker, setShowLastPromotionDatePicker] = useState(false);
 
   const [courseName, setCourseName] = useState('');
   const [courseDescription, setCourseDescription] = useState('');
@@ -306,6 +379,9 @@ export function App() {
   const [courseTime, setCourseTime] = useState('');
   const [courseTerm, setCourseTerm] = useState('');
   const [courseMaxAbsences, setCourseMaxAbsences] = useState('3');
+  const [courseCredits, setCourseCredits] = useState('2');
+  const [courseDegreeLevel, setCourseDegreeLevel] = useState<DegreeLevel>('bachelor');
+  const [courseTeachingLocation, setCourseTeachingLocation] = useState('');
   const [courseActiveEdit, setCourseActiveEdit] = useState(true);
 
   const [sessionDate, setSessionDate] = useState(() => persianDate(Date.now()));
@@ -559,6 +635,7 @@ export function App() {
     showTermPicker ||
     showSettingsTermPicker ||
     showPromotionDatePicker ||
+    showLastPromotionDatePicker ||
     (page === 'course' && activeSessionId !== null) ||
     message.trim().length > 0 ||
     pendingAction !== null ||
@@ -600,6 +677,10 @@ export function App() {
     }
     if (showPromotionDatePicker) {
       setShowPromotionDatePicker(false);
+      return;
+    }
+    if (showLastPromotionDatePicker) {
+      setShowLastPromotionDatePicker(false);
       return;
     }
     if (message.trim().length > 0) {
@@ -646,7 +727,7 @@ export function App() {
     }
     if (showSettingsDialog) {
       if (settingsSection !== 'menu') {
-        setSettingsSection('menu');
+        cancelSettingsSubSection();
       } else {
         setShowSettingsDialog(false);
       }
@@ -816,6 +897,27 @@ export function App() {
         ...(typeof restoredSettings.professorName === 'string'
           ? { professorName: restoredSettings.professorName }
           : {}),
+        ...(typeof restoredSettings.faculty === 'string'
+          ? { faculty: restoredSettings.faculty }
+          : {}),
+        ...(typeof restoredSettings.department === 'string'
+          ? { department: restoredSettings.department }
+          : {}),
+        ...(typeof restoredSettings.employmentType === 'string'
+          ? { employmentType: restoredSettings.employmentType }
+          : {}),
+        ...(typeof restoredSettings.academicRank === 'string'
+          ? { academicRank: restoredSettings.academicRank }
+          : {}),
+        ...(typeof restoredSettings.currentGrade === 'string'
+          ? { currentGrade: restoredSettings.currentGrade }
+          : {}),
+        ...(typeof restoredSettings.lastPromotionDate === 'string'
+          ? { lastPromotionDate: restoredSettings.lastPromotionDate }
+          : {}),
+        ...(typeof restoredSettings.requestedGrade === 'string'
+          ? { requestedGrade: restoredSettings.requestedGrade }
+          : {}),
         ...(typeof restoredSettings.universityName === 'string'
           ? { universityName: restoredSettings.universityName }
           : {}),
@@ -975,8 +1077,8 @@ export function App() {
         <header
           className={
             module === 'hub'
-              ? 'sticky top-0 z-40 min-h-[84px] px-4 py-3 rounded-b-[26px] bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-b border-[var(--hb-soft-border)] shadow-[0_10px_28px_-12px_rgba(15,23,42,0.16)] flex items-center justify-between gap-2.5 text-[#0F172A] shrink-0'
-              : 'sticky top-0 z-30 min-h-[62px] px-3.5 py-1.5 bg-transparent flex items-center justify-between gap-2 text-[#0F172A] shrink-0'
+              ? 'sticky top-0 z-40 min-h-[86px] px-4 py-3 rounded-b-[28px] bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-b border-[var(--hb-soft-border)] shadow-[0_14px_30px_-14px_rgba(6,78,67,0.22),inset_0_1px_0_rgba(255,255,255,1)] flex items-center justify-between gap-2.5 text-[#0F172A] shrink-0'
+              : 'sticky top-0 z-40 min-h-[62px] px-3.5 py-1.5 bg-[var(--hb-page-bg)]/95 backdrop-blur-xl border-b border-[var(--hb-soft-border)]/80 shadow-[0_4px_16px_-12px_rgba(15,23,42,0.16)] flex items-center justify-between gap-2 text-[#0F172A] shrink-0'
           }
         >
           {module === 'hub' ? (
@@ -987,22 +1089,22 @@ export function App() {
                 className="pointer-events-none absolute bottom-0 inset-x-10 h-[2.5px] rounded-full bg-gradient-to-l from-transparent via-[var(--hb-primary)]/45 to-transparent"
               />
               <div className="flex items-center gap-3 min-w-0 flex-1 select-none">
-                {/* Sculpted Professor Emblem Badge */}
-                <div className="relative w-[56px] h-[56px] rounded-[18px] bg-gradient-to-br from-[var(--hb-primary)] via-[var(--hb-primary-dark)] to-[var(--hb-hero-bg)] flex items-center justify-center shrink-0 p-1.5 shadow-[0_9px_22px_-6px_rgba(15,23,42,0.32)] ring-1 ring-inset ring-amber-200/40 overflow-hidden">
+                {/* Sculpted 3D Professor Emblem Badge */}
+                <div className="relative w-[58px] h-[58px] rounded-[19px] bg-gradient-to-br from-[var(--hb-primary)] via-[var(--hb-primary-dark)] to-[var(--hb-hero-bg)] flex items-center justify-center shrink-0 p-1.5 shadow-[0_12px_24px_-7px_rgba(6,78,67,0.44),inset_0_2px_2px_rgba(255,255,255,0.34),inset_0_-3px_6px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-amber-200/45 overflow-hidden">
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute -top-4 -right-4 w-12 h-12 rounded-full bg-white/22 blur-[6px]"
+                    className="pointer-events-none absolute -top-4 -right-4 w-12 h-12 rounded-full bg-white/26 blur-[6px]"
                   />
                   <img
                     src="/estadyar-logo.png"
                     alt="استادیار"
                     referrerPolicy="no-referrer"
-                    className="relative z-10 w-full h-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.22)]"
+                    className="relative z-10 w-full h-full object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.24)]"
                   />
                 </div>
 
                 <div className="min-w-0 flex flex-col justify-center">
-                  <h1 className="text-[23px] leading-none font-extrabold text-[var(--hb-primary-text)] tracking-tight">
+                  <h1 className="text-[23.5px] leading-none font-extrabold text-[var(--hb-primary-text)] tracking-tight drop-shadow-[0_1px_0_rgba(255,255,255,0.7)]">
                     استادیار
                   </h1>
                   <p className="text-[12px] font-semibold text-slate-600 dark:text-slate-300 mt-1.5 leading-none truncate">
@@ -1018,9 +1120,9 @@ export function App() {
                     type="button"
                     aria-label="گزینه‌ها"
                     onClick={() => setMenuOpen((o) => !o)}
-                    className="w-8 h-8 rounded-[10px] bg-white/80 dark:bg-slate-800/80 hover:bg-[var(--hb-soft-4)] border border-[var(--hb-soft-border)]/80 shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center text-slate-600 dark:text-slate-200 hover:text-[var(--hb-primary-text)] cursor-pointer transition"
+                    className="w-9 h-9 rounded-[12px] bg-gradient-to-b from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 hover:bg-[var(--hb-soft-4)] border border-slate-200/90 dark:border-slate-700 shadow-[0_6px_14px_-6px_rgba(15,23,42,0.18),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-none flex items-center justify-center text-slate-600 dark:text-slate-200 hover:text-[var(--hb-primary-text)] cursor-pointer transition"
                   >
-                    <MoreVertical className="w-4 h-4" strokeWidth={1.9} />
+                    <MoreVertical className="w-4 h-4" strokeWidth={2} />
                   </button>
                   {menuOpen && (
                     <>
@@ -1072,33 +1174,167 @@ export function App() {
             </>
           ) : module === 'materials' ? (
             <>
-              <div className="min-w-[40px]" />
-              <h1 className="text-[18.5px] font-extrabold text-[#0F172A] truncate px-2 text-center">
-                درس‌بان
-              </h1>
-              <button
-                type="button"
-                aria-label="بازگشت به استادیار"
-                onClick={requestBack}
-                className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
-              >
-                <ArrowLeft className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2 select-none min-w-0">
+                <div className="relative w-9 h-9 rounded-[11px] bg-gradient-to-br from-[var(--hb-primary)] via-[var(--hb-primary-dark)] to-[var(--hb-hero-bg)] flex items-center justify-center shrink-0 shadow-[0_6px_14px_-5px_rgba(6,78,67,0.45),inset_0_1px_1px_rgba(255,255,255,0.34)] ring-1 ring-inset ring-white/25 overflow-hidden">
+                  <svg viewBox="0 0 48 48" className="w-6 h-6" aria-hidden="true">
+                    <path
+                      d="M9 32 C14 29 19 29.5 24 33 C29 29.5 34 29 39 32 L39 16 C34 13.5 29 14 24 17.5 C19 14 14 13.5 9 16 Z"
+                      fill="rgba(255,255,255,0.24)"
+                    />
+                    <path
+                      d="M11 33 C15.5 30.2 19.8 30.6 24 33.8 C28.2 30.6 32.5 30.2 37 33 L37 18.5 C32.5 16 28.2 16.5 24 19.6 C19.8 16.5 15.5 16 11 18.5 Z"
+                      fill="#ffffff"
+                      fillOpacity="0.97"
+                    />
+                    <path d="M24 19.6 L24 33.8" stroke="var(--hb-primary-dark)" strokeWidth="1.8" strokeLinecap="round" opacity="0.55" />
+                    <path d="M14.5 23 L21 24 M14.5 26.8 L21 27.8" stroke="var(--hb-primary-dark)" strokeWidth="1.6" strokeLinecap="round" opacity="0.45" />
+                    <path d="M27 24 L33.5 23 M27 27.8 L33.5 26.8" stroke="var(--hb-primary-dark)" strokeWidth="1.6" strokeLinecap="round" opacity="0.45" />
+                    <path d="M31 11 L36 11 L36 21 L33.5 18.5 L31 21 Z" fill="#fcd34d" />
+                  </svg>
+                </div>
+                <h1 className="text-[22px] leading-tight font-extrabold text-[var(--hb-primary-text)] tracking-tight truncate">
+                  درس‌بان
+                </h1>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <div className="relative flex justify-end">
+                  <button
+                    type="button"
+                    aria-label="گزینه‌ها"
+                    onClick={() => setMenuOpen((o) => !o)}
+                    className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
+                  >
+                    <MoreVertical className="w-5 h-5" />
+                  </button>
+                  {menuOpen && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
+                      <div className="absolute left-0 top-11 w-52 rounded-2xl bg-white text-[#0F172A] shadow-xl py-1.5 z-50 border border-slate-100 overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setPinInput('');
+                            setPinConfirm('');
+                            setSettingsSection('menu');
+                            setShowSettingsDialog(true);
+                          }}
+                          className="w-full text-right px-4 py-3 text-[14.5px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
+                        >
+                          <Settings className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
+                          <span>تنظیمات</span>
+                        </button>
+                        <div className="mx-3 border-t border-slate-100" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setShowAboutDialog(true);
+                          }}
+                          className="w-full text-right px-4 py-3 text-[14.5px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
+                        >
+                          <Info className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
+                          <span>درباره سازنده</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  aria-label="بازگشت به استادیار"
+                  onClick={requestBack}
+                  className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+              </div>
             </>
           ) : module === 'points' ? (
             <>
-              <div className="min-w-[40px]" />
-              <h1 className="text-[18.5px] font-extrabold text-[#0F172A] truncate px-2 text-center">
-                رتبه‌بان
-              </h1>
-              <button
-                type="button"
-                aria-label="بازگشت به استادیار"
-                onClick={requestBack}
-                className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
-              >
-                <ArrowLeft className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2 select-none min-w-0">
+                <div className="relative w-9 h-9 rounded-[11px] bg-gradient-to-br from-[var(--hb-primary)] via-[var(--hb-primary-dark)] to-[var(--hb-hero-bg)] flex items-center justify-center shrink-0 shadow-[0_6px_14px_-5px_rgba(6,78,67,0.45),inset_0_1px_1px_rgba(255,255,255,0.34)] ring-1 ring-inset ring-amber-200/45 overflow-hidden">
+                  <svg viewBox="0 0 48 48" className="w-6 h-6" aria-hidden="true">
+                    <path d="M9 32 C5.5 26 6.5 19 10 15" fill="none" stroke="#fde68a" strokeWidth="2" strokeLinecap="round" opacity="0.88" />
+                    <path d="M39 32 C42.5 26 41.5 19 38 15" fill="none" stroke="#fde68a" strokeWidth="2" strokeLinecap="round" opacity="0.88" />
+                    <path
+                      d="M24 5.5 L37.5 11.2 L36.5 25.5 C35.5 33.2 29.8 39.2 24 42.2 C18.2 39.2 12.5 33.2 11.5 25.5 L10.5 11.2 Z"
+                      fill="rgba(255,255,255,0.16)"
+                      stroke="#fde68a"
+                      strokeWidth="2.5"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M15.5 28 C18.5 26 21.2 26.5 24 29 C26.8 26.5 29.5 26 32.5 28 L32.5 20 C29.5 18.6 26.8 19.1 24 21.5 C21.2 19.1 18.5 18.6 15.5 20 Z"
+                      fill="#ffffff"
+                      fillOpacity="0.97"
+                    />
+                    <path
+                      d="M24 10.8 C26.4 13.7 26.4 16.6 24 19 C21.6 16.6 21.6 13.7 24 10.8 Z"
+                      fill="#fcd34d"
+                    />
+                    <circle cx="24" cy="34.2" r="2.2" fill="#fcd34d" />
+                  </svg>
+                </div>
+                <h1 className="text-[22px] leading-tight font-extrabold text-[var(--hb-primary-text)] tracking-tight truncate">
+                  رتبه‌بان
+                </h1>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <div className="relative flex justify-end">
+                  <button
+                    type="button"
+                    aria-label="گزینه‌ها"
+                    onClick={() => setMenuOpen((o) => !o)}
+                    className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
+                  >
+                    <MoreVertical className="w-5 h-5" />
+                  </button>
+                  {menuOpen && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
+                      <div className="absolute left-0 top-11 w-52 rounded-2xl bg-white text-[#0F172A] shadow-xl py-1.5 z-50 border border-slate-100 overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setPinInput('');
+                            setPinConfirm('');
+                            setSettingsSection('menu');
+                            setShowSettingsDialog(true);
+                          }}
+                          className="w-full text-right px-4 py-3 text-[14.5px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
+                        >
+                          <Settings className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
+                          <span>تنظیمات</span>
+                        </button>
+                        <div className="mx-3 border-t border-slate-100" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setShowAboutDialog(true);
+                          }}
+                          className="w-full text-right px-4 py-3 text-[14.5px] text-[#0F172A] font-semibold hover:bg-[#F8FAFC] cursor-pointer flex items-center gap-2.5 transition"
+                        >
+                          <Info className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
+                          <span>درباره سازنده</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  aria-label="بازگشت به استادیار"
+                  onClick={requestBack}
+                  className="p-2 rounded-full hover:bg-slate-100 text-[#0F172A] cursor-pointer transition"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+              </div>
             </>
           ) : module === 'schedule' ? (
             <>
@@ -1378,11 +1614,12 @@ export function App() {
         )}
 
         {/* Main Content */}
-        <main className="relative z-10 flex-1 flex flex-col overflow-y-auto">
+        <main className="relative flex-1 flex flex-col overflow-y-auto">
           {module === 'hub' && (
             <EstadyarHubScreen
               activeTerm={settings.activeTerm}
               promotionDate={settings.promotionDate}
+              academicRank={settings.academicRank}
               coursesCount={courses.length}
               studentsCount={termStudentCount}
               upcomingCourse={upcomingClass?.course ?? null}
@@ -1393,6 +1630,7 @@ export function App() {
               }
               materialsState={materialsState}
               pointsState={pointsState}
+              extraEducationalScore={autoTeaching.totalEffectiveCredits}
               onOpenModule={(target) => {
                 if (target === 'hozorban') {
                   setPage('home');
@@ -1423,14 +1661,23 @@ export function App() {
 
           {module === 'points' && (
             <FacultyPointsScreen
+              theme={settings.theme ?? 'emerald'}
               promotionDate={settings.promotionDate}
               professorName={settings.professorName}
+              faculty={settings.faculty}
+              department={settings.department}
+              employmentType={settings.employmentType}
+              academicRank={settings.academicRank}
+              currentGrade={settings.currentGrade}
+              lastPromotionDate={settings.lastPromotionDate}
+              requestedGrade={settings.requestedGrade}
               universityName={settings.universityName}
               universityLogoSrc={settings.universityLogoDataUrl || '/university-logo.png'}
+              autoTeaching={autoTeaching}
               state={pointsState}
               onChange={setPointsState}
               onOpenPromotionSettings={() => {
-                setSettingsSection('promotion');
+                openSettingsSubSection('promotion');
                 setShowSettingsDialog(true);
               }}
               onNotify={(msg) => setMessage(msg)}
@@ -1467,6 +1714,9 @@ export function App() {
                 setCourseTime('');
                 setCourseTerm(settings.activeTerm ?? '');
                 setCourseMaxAbsences('3');
+                setCourseCredits('2');
+                setCourseDegreeLevel('bachelor');
+                setCourseTeachingLocation('');
                 setShowCourseDialog(true);
               }}
               onOpen={(c) => handleOpenCourse(c.id)}
@@ -1478,6 +1728,9 @@ export function App() {
                 setCourseTime(c.classTime);
                 setCourseTerm(c.term ?? '');
                 setCourseMaxAbsences(String(c.maxAbsences ?? 3));
+                setCourseCredits(String(c.credits ?? 2));
+                setCourseDegreeLevel(c.degreeLevel ?? 'bachelor');
+                setCourseTeachingLocation(c.teachingLocation ?? '');
                 setCourseActiveEdit(c.isActive);
                 setShowEditCourseDialog(true);
               }}
@@ -1532,6 +1785,9 @@ export function App() {
                 setCourseTime(selectedCourse.classTime);
                 setCourseTerm(selectedCourse.term ?? '');
                 setCourseMaxAbsences(String(selectedCourse.maxAbsences ?? 3));
+                setCourseCredits(String(selectedCourse.credits ?? 2));
+                setCourseDegreeLevel(selectedCourse.degreeLevel ?? 'bachelor');
+                setCourseTeachingLocation(selectedCourse.teachingLocation ?? '');
                 setCourseActiveEdit(selectedCourse.isActive);
                 setShowEditCourseDialog(true);
               }}
@@ -1658,227 +1914,120 @@ export function App() {
 
         {/* Floating Rounded Bottom NavigationBar (only inside Hozorban module) */}
         {module === 'hozorban' && (
-        <div className="sticky bottom-0 z-30 px-2.5 pb-2 pt-1 bg-transparent shrink-0 pointer-events-none">
-          <nav className="pointer-events-auto h-[68px] px-2 bg-white/95 backdrop-blur rounded-[24px] border border-white shadow-[0_2px_20px_rgba(15,23,42,0.08)] flex items-center justify-around">
-            <button
-              type="button"
-              onClick={() =>
-                guarded(() => {
-                  setNavOrigin('home');
-                  setDetailStudentId(null);
-                  setPage('home');
-                  setSelectedCourseId(0);
-                  setActiveSessionId(null);
-                })
-              }
-              className="relative flex-1 flex items-center justify-center h-full cursor-pointer"
-            >
-              <div
-                className={`flex flex-col items-center justify-center gap-0.5 px-5 py-1.5 rounded-[18px] transition-colors ${
-                  page === 'home' || page === 'course'
-                    ? 'bg-[#DCF5EC] text-[#0F6A52]'
-                    : 'text-[#334155]'
-                }`}
+          <div className="sticky bottom-0 z-30 px-2.5 pb-2 pt-1 bg-transparent shrink-0 pointer-events-none">
+            <nav className="pointer-events-auto h-[68px] px-2 bg-white/95 backdrop-blur rounded-[24px] border border-white shadow-[0_2px_20px_rgba(15,23,42,0.08)] flex items-center justify-around">
+              <button
+                type="button"
+                onClick={() =>
+                  guarded(() => {
+                    setNavOrigin('home');
+                    setDetailStudentId(null);
+                    setPage('home');
+                    setSelectedCourseId(0);
+                    setActiveSessionId(null);
+                  })
+                }
+                className="relative flex-1 flex items-center justify-center h-full cursor-pointer"
               >
-                <Home className="w-5 h-5" strokeWidth={page === 'home' || page === 'course' ? 2.4 : 2} />
-                <span
-                  className={`text-[12px] leading-tight ${
-                    page === 'home' || page === 'course' ? 'font-extrabold' : 'font-semibold text-slate-600'
+                <div
+                  className={`flex flex-col items-center justify-center gap-0.5 px-5 py-1.5 rounded-[18px] transition-colors ${
+                    page === 'home' || page === 'course'
+                      ? 'bg-[#DCF5EC] text-[#0F6A52]'
+                      : 'text-[#334155]'
                   }`}
                 >
-                  کلاس‌ها
-                </span>
-              </div>
-              {(page === 'home' || page === 'course') && (
-                <span className="absolute bottom-0 w-12 h-[3px] rounded-full bg-[#0F766E]" />
-              )}
-            </button>
+                  <Home className="w-5 h-5" strokeWidth={page === 'home' || page === 'course' ? 2.4 : 2} />
+                  <span
+                    className={`text-[12px] leading-tight ${
+                      page === 'home' || page === 'course' ? 'font-extrabold' : 'font-semibold text-slate-600'
+                    }`}
+                  >
+                    کلاس‌ها
+                  </span>
+                </div>
+                {(page === 'home' || page === 'course') && (
+                  <span className="absolute bottom-0 w-12 h-[3px] rounded-full bg-[#0F766E]" />
+                )}
+              </button>
 
-            <button
-              type="button"
-              onClick={() =>
-                guarded(() => {
-                  if (page !== 'reports') {
-                    setReportsCourseId(0);
-                  }
-                  if (page === 'home') {
-                    setNavOrigin('home');
-                  } else if (page === 'course') {
-                    setNavOrigin('course');
-                  }
-                  setPage('reports');
-                })
-              }
-              className="relative flex-1 flex items-center justify-center h-full cursor-pointer"
-            >
-              <div
-                className={`flex flex-col items-center justify-center gap-0.5 px-5 py-1.5 rounded-[18px] transition-colors ${
-                  page === 'reports' ? 'bg-[#DCF5EC] text-[#0F6A52]' : 'text-[#334155]'
-                }`}
+              <button
+                type="button"
+                onClick={() =>
+                  guarded(() => {
+                    if (page !== 'reports') {
+                      setReportsCourseId(0);
+                    }
+                    if (page === 'home') {
+                      setNavOrigin('home');
+                    } else if (page === 'course') {
+                      setNavOrigin('course');
+                    }
+                    setPage('reports');
+                  })
+                }
+                className="relative flex-1 flex items-center justify-center h-full cursor-pointer"
               >
-                <BarChart2 className="w-5 h-5" strokeWidth={page === 'reports' ? 2.4 : 2} />
-                <span
-                  className={`text-[12px] leading-tight ${
-                    page === 'reports' ? 'font-extrabold' : 'font-semibold text-slate-600'
+                <div
+                  className={`flex flex-col items-center justify-center gap-0.5 px-5 py-1.5 rounded-[18px] transition-colors ${
+                    page === 'reports' ? 'bg-[#DCF5EC] text-[#0F6A52]' : 'text-[#334155]'
                   }`}
                 >
-                  گزارش‌ها
-                </span>
-              </div>
-              {page === 'reports' && (
-                <span className="absolute bottom-0 w-12 h-[3px] rounded-full bg-[#0F766E]" />
-              )}
-            </button>
+                  <BarChart2 className="w-5 h-5" strokeWidth={page === 'reports' ? 2.4 : 2} />
+                  <span
+                    className={`text-[12px] leading-tight ${
+                      page === 'reports' ? 'font-extrabold' : 'font-semibold text-slate-600'
+                    }`}
+                  >
+                    گزارش‌ها
+                  </span>
+                </div>
+                {page === 'reports' && (
+                  <span className="absolute bottom-0 w-12 h-[3px] rounded-full bg-[#0F766E]" />
+                )}
+              </button>
 
-            <button
-              type="button"
-              onClick={() =>
-                guarded(() => {
-                  setDetailStudentId(null);
-                  if (page === 'home') {
-                    setNavOrigin('home');
-                    setSelectedCourseId(0);
-                  } else if (page === 'course') {
-                    setNavOrigin('course');
-                  } else if (page === 'reports' && navOrigin === 'home') {
-                    setSelectedCourseId(0);
-                  }
-                  setPage('students');
-                })
-              }
-              className="relative flex-1 flex items-center justify-center h-full cursor-pointer"
-            >
-              <div
-                className={`flex flex-col items-center justify-center gap-0.5 px-5 py-1.5 rounded-[18px] transition-colors ${
-                  page === 'students' || page === 'student-detail'
-                    ? 'bg-[#DCF5EC] text-[#0F6A52]'
-                    : 'text-[#334155]'
-                }`}
+              <button
+                type="button"
+                onClick={() =>
+                  guarded(() => {
+                    setDetailStudentId(null);
+                    if (page === 'home') {
+                      setNavOrigin('home');
+                      setSelectedCourseId(0);
+                    } else if (page === 'course') {
+                      setNavOrigin('course');
+                    } else if (page === 'reports' && navOrigin === 'home') {
+                      setSelectedCourseId(0);
+                    }
+                    setPage('students');
+                  })
+                }
+                className="relative flex-1 flex items-center justify-center h-full cursor-pointer"
               >
-                <Users
-                  className="w-5 h-5"
-                  strokeWidth={page === 'students' || page === 'student-detail' ? 2.4 : 2}
-                />
-                <span
-                  className={`text-[12px] leading-tight ${
+                <div
+                  className={`flex flex-col items-center justify-center gap-0.5 px-5 py-1.5 rounded-[18px] transition-colors ${
                     page === 'students' || page === 'student-detail'
-                      ? 'font-extrabold'
-                      : 'font-semibold text-slate-600'
+                      ? 'bg-[#DCF5EC] text-[#0F6A52]'
+                      : 'text-[#334155]'
                   }`}
                 >
-                  دانشجویان
-                </span>
-              </div>
-              {(page === 'students' || page === 'student-detail') && (
-                <span className="absolute bottom-0 w-12 h-[3px] rounded-full bg-[#0F766E]" />
-              )}
-            </button>
-          </nav>
-        </div>
-        )}
-
-        {/* Estadyar Super-App Bottom Navigation Bar */}
-        {module !== 'hozorban' && (
-          <div className="sticky bottom-0 z-30 shrink-0 pointer-events-none">
-            <nav className="pointer-events-auto h-[62px] px-2 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-t-[24px] border-t border-[var(--hb-soft-border)] shadow-[0_-6px_24px_rgba(15,23,42,0.06)] grid grid-cols-5 items-center">
-              <button
-                type="button"
-                onClick={() => setModule('hub')}
-                className={`relative flex flex-col items-center justify-center gap-0.5 h-full cursor-pointer transition-colors ${
-                  module === 'hub'
-                    ? 'text-[var(--hb-primary-text)]'
-                    : 'text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200'
-                }`}
-              >
-                {module === 'hub' && (
-                  <span className="absolute top-0 w-9 h-[3px] rounded-full bg-[var(--hb-primary)]" />
+                  <Users
+                    className="w-5 h-5"
+                    strokeWidth={page === 'students' || page === 'student-detail' ? 2.4 : 2}
+                  />
+                  <span
+                    className={`text-[12px] leading-tight ${
+                      page === 'students' || page === 'student-detail'
+                        ? 'font-extrabold'
+                        : 'font-semibold text-slate-600'
+                    }`}
+                  >
+                    دانشجویان
+                  </span>
+                </div>
+                {(page === 'students' || page === 'student-detail') && (
+                  <span className="absolute bottom-0 w-12 h-[3px] rounded-full bg-[#0F766E]" />
                 )}
-                <span className={`px-3 py-1 rounded-xl transition-colors ${module === 'hub' ? 'bg-[var(--hb-soft-3)]' : ''}`}>
-                  <LayoutGrid className="w-4.5 h-4.5" strokeWidth={module === 'hub' ? 2.4 : 1.85} />
-                </span>
-                <span className={`text-[10px] leading-none whitespace-nowrap ${module === 'hub' ? 'font-extrabold' : 'font-medium'}`}>
-                  خانه
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setPage('home');
-                  setNavOrigin('home');
-                  setSelectedCourseId(0);
-                  setActiveSessionId(null);
-                  setModule('hozorban');
-                }}
-                className="relative flex flex-col items-center justify-center gap-0.5 h-full text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer transition-colors"
-              >
-                <span className="px-3 py-1 rounded-xl">
-                  <Presentation className="w-4.5 h-4.5" strokeWidth={1.85} />
-                </span>
-                <span className="text-[10px] leading-none font-medium whitespace-nowrap">
-                  حضوربان
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setMaterialsInitialCourseId(null);
-                  setModule('materials');
-                }}
-                className={`relative flex flex-col items-center justify-center gap-0.5 h-full cursor-pointer transition-colors ${
-                  module === 'materials'
-                    ? 'text-[var(--hb-primary-text)]'
-                    : 'text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200'
-                }`}
-              >
-                {module === 'materials' && (
-                  <span className="absolute top-0 w-9 h-[3px] rounded-full bg-[var(--hb-primary)]" />
-                )}
-                <span className={`px-3 py-1 rounded-xl transition-colors ${module === 'materials' ? 'bg-[var(--hb-soft-3)]' : ''}`}>
-                  <BookOpen className="w-4.5 h-4.5" strokeWidth={module === 'materials' ? 2.4 : 1.85} />
-                </span>
-                <span className={`text-[10px] leading-none whitespace-nowrap ${module === 'materials' ? 'font-extrabold' : 'font-medium'}`}>
-                  درس‌بان
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setModule('points')}
-                className={`relative flex flex-col items-center justify-center gap-0.5 h-full cursor-pointer transition-colors ${
-                  module === 'points'
-                    ? 'text-[var(--hb-primary-text)]'
-                    : 'text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200'
-                }`}
-              >
-                {module === 'points' && (
-                  <span className="absolute top-0 w-9 h-[3px] rounded-full bg-[var(--hb-primary)]" />
-                )}
-                <span className={`px-3 py-1 rounded-xl transition-colors ${module === 'points' ? 'bg-[var(--hb-soft-3)]' : ''}`}>
-                  <Award className="w-4.5 h-4.5" strokeWidth={module === 'points' ? 2.4 : 1.85} />
-                </span>
-                <span className={`text-[10px] leading-none whitespace-nowrap ${module === 'points' ? 'font-extrabold' : 'font-medium'}`}>
-                  رتبه‌بان
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setPinInput('');
-                  setPinConfirm('');
-                  setSettingsSection('menu');
-                  setShowSettingsDialog(true);
-                }}
-                className="relative flex flex-col items-center justify-center gap-0.5 h-full text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer transition-colors"
-              >
-                <span className="px-3 py-1 rounded-xl">
-                  <Settings className="w-4.5 h-4.5" strokeWidth={1.85} />
-                </span>
-                <span className="text-[10px] leading-none font-medium whitespace-nowrap">
-                  تنظیمات
-                </span>
               </button>
             </nav>
           </div>
@@ -1918,6 +2067,11 @@ export function App() {
                   const classTime = courseTime.trim();
                   const term = normalizePersianText(courseTerm);
                   const maxAbs = Number.parseInt(normalizeDigits(courseMaxAbsences) || '3', 10);
+                  const parsedCredits = Number.parseFloat(
+                    normalizeDigits(courseCredits).replace(',', '.'),
+                  );
+                  const cleanCredits =
+                    Number.isFinite(parsedCredits) && parsedCredits > 0 ? parsedCredits : 2;
                   setDb((prev) =>
                     addCourseToState(prev, {
                       title,
@@ -1926,6 +2080,9 @@ export function App() {
                       classTime,
                       term: term || undefined,
                       maxAbsences: Number.isNaN(maxAbs) ? 3 : Math.max(0, maxAbs),
+                      credits: cleanCredits,
+                      degreeLevel: courseDegreeLevel,
+                      teachingLocation: courseTeachingLocation.trim() || undefined,
                     }).state,
                   );
                   setMessage(`کلاس «${title}» با موفقیت ثبت شد.`);
@@ -1935,6 +2092,9 @@ export function App() {
                   setCourseTime('');
                   setCourseTerm('');
                   setCourseMaxAbsences('3');
+                  setCourseCredits('2');
+                  setCourseDegreeLevel('bachelor');
+                  setCourseTeachingLocation('');
                   setShowWeekdayPicker(false);
                   setShowTimePicker(false);
                   setShowTermPicker(false);
@@ -1955,11 +2115,61 @@ export function App() {
               placeholder="نام کلاس"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
+            {/* Course credits selector (1, 2, 3, 4 chips) */}
+            <div className="flex flex-col gap-1.5 px-0.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[12.5px] font-bold text-slate-700">تعداد واحد درس:</span>
+                <span className="text-[11px] text-slate-500">ضریب ۲ برای ۴۰ دانشجو و بیشتر</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {['1', '2', '3', '4'].map((unit) => (
+                  <button
+                    key={unit}
+                    type="button"
+                    onClick={() => setCourseCredits(unit)}
+                    className={`h-[38px] rounded-xl text-[13.5px] font-extrabold cursor-pointer transition-colors ${
+                      courseCredits === unit
+                        ? 'bg-[var(--hb-primary)] text-white shadow-sm'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
+                    }`}
+                  >
+                    {toPersianDigits(unit)} واحد
+                  </button>
+                ))}
+              </div>
+            </div>
+            {/* Degree level selector for Promotion Form Page 2 */}
+            <div className="flex flex-col gap-1 px-0.5">
+              <span className="text-[12px] font-semibold text-slate-600">مقطع تدریس (فرم ترفیع):</span>
+              <div className="grid grid-cols-4 gap-1.5">
+                {DEGREE_LEVELS.map((lvl) => (
+                  <button
+                    key={lvl.id}
+                    type="button"
+                    onClick={() => setCourseDegreeLevel(lvl.id)}
+                    className={`h-[34px] rounded-xl text-[11.5px] font-bold cursor-pointer transition-colors ${
+                      courseDegreeLevel === lvl.id
+                        ? 'bg-slate-800 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                    }`}
+                  >
+                    {lvl.shortLabel}
+                  </button>
+                ))}
+              </div>
+            </div>
             <SchedulePickerField
               icon="term"
               value={courseTerm}
               placeholder="ترم تحصیلی (اختیاری — انتخاب نیمسال و سال)"
               onClick={() => setShowTermPicker(true)}
+            />
+            <input
+              type="text"
+              value={courseTeachingLocation}
+              onChange={(e) => setCourseTeachingLocation(e.target.value)}
+              placeholder="محل تدریس (اختیاری — پیش‌فرض نام دانشگاه)"
+              className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[13.5px] focus:outline-none focus:border-[#2FA06A]"
             />
             <input
               type="text"
@@ -2039,6 +2249,11 @@ export function App() {
                 onClick={() => {
                   if (!activeCourseForEdit || !courseName.trim()) return;
                   const maxAbs = Number.parseInt(normalizeDigits(courseMaxAbsences) || '3', 10);
+                  const parsedCredits = Number.parseFloat(
+                    normalizeDigits(courseCredits).replace(',', '.'),
+                  );
+                  const cleanCredits =
+                    Number.isFinite(parsedCredits) && parsedCredits > 0 ? parsedCredits : 2;
                   setDb((prev) =>
                     updateCourseInState(prev, {
                       ...activeCourseForEdit,
@@ -2048,6 +2263,9 @@ export function App() {
                       classTime: courseTime.trim(),
                       term: normalizePersianText(courseTerm) || undefined,
                       maxAbsences: Number.isNaN(maxAbs) ? 3 : Math.max(0, maxAbs),
+                      credits: cleanCredits,
+                      degreeLevel: courseDegreeLevel,
+                      teachingLocation: courseTeachingLocation.trim() || undefined,
                       isActive: courseActiveEdit,
                     }),
                   );
@@ -2072,11 +2290,61 @@ export function App() {
               placeholder="نام کلاس"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[14px] focus:outline-none focus:border-[#2FA06A]"
             />
+            {/* Course credits selector (1, 2, 3, 4 chips) */}
+            <div className="flex flex-col gap-1.5 px-0.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[12.5px] font-bold text-slate-700">تعداد واحد درس:</span>
+                <span className="text-[11px] text-slate-500">ضریب ۲ برای ۴۰ دانشجو و بیشتر</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {['1', '2', '3', '4'].map((unit) => (
+                  <button
+                    key={unit}
+                    type="button"
+                    onClick={() => setCourseCredits(unit)}
+                    className={`h-[38px] rounded-xl text-[13.5px] font-extrabold cursor-pointer transition-colors ${
+                      courseCredits === unit
+                        ? 'bg-[var(--hb-primary)] text-white shadow-sm'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
+                    }`}
+                  >
+                    {toPersianDigits(unit)} واحد
+                  </button>
+                ))}
+              </div>
+            </div>
+            {/* Degree level selector for Promotion Form Page 2 */}
+            <div className="flex flex-col gap-1 px-0.5">
+              <span className="text-[12px] font-semibold text-slate-600">مقطع تدریس (فرم ترفیع):</span>
+              <div className="grid grid-cols-4 gap-1.5">
+                {DEGREE_LEVELS.map((lvl) => (
+                  <button
+                    key={lvl.id}
+                    type="button"
+                    onClick={() => setCourseDegreeLevel(lvl.id)}
+                    className={`h-[34px] rounded-xl text-[11.5px] font-bold cursor-pointer transition-colors ${
+                      courseDegreeLevel === lvl.id
+                        ? 'bg-slate-800 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                    }`}
+                  >
+                    {lvl.shortLabel}
+                  </button>
+                ))}
+              </div>
+            </div>
             <SchedulePickerField
               icon="term"
               value={courseTerm}
               placeholder="ترم تحصیلی (انتخاب نیمسال و سال)"
               onClick={() => setShowTermPicker(true)}
+            />
+            <input
+              type="text"
+              value={courseTeachingLocation}
+              onChange={(e) => setCourseTeachingLocation(e.target.value)}
+              placeholder="محل تدریس (اختیاری — پیش‌فرض نام دانشگاه)"
+              className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-[13.5px] focus:outline-none focus:border-[#2FA06A]"
             />
             <input
               type="text"
@@ -2172,9 +2440,16 @@ export function App() {
             const win = getPromotionWindow(picked);
             setSettings((prev) => ({ ...prev, promotionDate: win?.startDate ?? picked }));
             setShowPromotionDatePicker(false);
-            if (win) {
-              setMessage(`سال ترفیع تنظیم شد: ${win.startLabel} تا ${win.endLabel}`);
-            }
+          }}
+        />
+
+        <JalaliDatePickerDialog
+          open={showSettingsDialog && showLastPromotionDatePicker}
+          initial={settings.lastPromotionDate || settings.promotionDate || persianDate(Date.now())}
+          onDismiss={() => setShowLastPromotionDatePicker(false)}
+          onConfirm={(picked) => {
+            setSettings((prev) => ({ ...prev, lastPromotionDate: picked }));
+            setShowLastPromotionDatePicker(false);
           }}
         />
 
@@ -2830,6 +3105,13 @@ export function App() {
                       activeTerm: settings.activeTerm,
                       promotionDate: settings.promotionDate,
                       professorName: settings.professorName,
+                      faculty: settings.faculty,
+                      department: settings.department,
+                      employmentType: settings.employmentType,
+                      academicRank: settings.academicRank,
+                      currentGrade: settings.currentGrade,
+                      lastPromotionDate: settings.lastPromotionDate,
+                      requestedGrade: settings.requestedGrade,
                       universityName: settings.universityName,
                       universityLogoDataUrl: settings.universityLogoDataUrl,
                     },
@@ -2876,6 +3158,13 @@ export function App() {
                         activeTerm: settings.activeTerm,
                         promotionDate: settings.promotionDate,
                         professorName: settings.professorName,
+                        faculty: settings.faculty,
+                        department: settings.department,
+                        employmentType: settings.employmentType,
+                        academicRank: settings.academicRank,
+                        currentGrade: settings.currentGrade,
+                        lastPromotionDate: settings.lastPromotionDate,
+                        requestedGrade: settings.requestedGrade,
                         universityName: settings.universityName,
                         universityLogoDataUrl: settings.universityLogoDataUrl,
                       },
@@ -2926,11 +3215,11 @@ export function App() {
           <div className="flex flex-col gap-3 leading-relaxed text-[#20252B]">
             <div className="rounded-2xl bg-[#F5F6F8] p-3.5 border border-gray-200/70">
               <p className="font-bold text-[15px] text-[#1D2B4F] mb-1">
-                سامانه مدیریت حضور و غیاب حضوربان
+                استادیار — همراه هوشمند استاد
               </p>
               <p className="text-[13.5px] text-gray-700">
-                این برنامه به‌منظور ثبت دقیق حضور و غیاب، مدیریت جلسات کلاسی و تهیه گزارش‌های
-                منظم وضعیتی دانشجویان برای اساتید دانشگاه طراحی و پیاده‌سازی شده است.
+                دستیار جامع اساتید دانشگاه برای مدیریت کلاس و حضور و غیاب، منابع و برگه امتحان،
+                برنامه هفتگی و تهیه خودکار فرم رسمی ترفیع؛ کاملاً آفلاین و امن.
               </p>
             </div>
             <div className="flex items-center justify-between px-1 text-[13.5px]">
@@ -3114,6 +3403,9 @@ export function App() {
         <ModalDialog
           open={showSettingsDialog}
           onClose={() => {
+            if (settingsSection !== 'menu') {
+              cancelSettingsSubSection();
+            }
             setShowSettingsDialog(false);
             setSettingsSection('menu');
           }}
@@ -3136,17 +3428,27 @@ export function App() {
           }
           actions={
             settingsSection !== 'menu' ? (
-              <button
-                type="button"
-                onClick={() => setSettingsSection('menu')}
-                className="px-4 py-2 rounded-xl text-[14px] font-semibold text-[#0F766E] hover:bg-[#F0FDFA] cursor-pointer"
-              >
-                بازگشت به تنظیمات
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={cancelSettingsSubSection}
+                  className="px-4 py-2 rounded-xl text-[14px] font-medium text-slate-600 hover:bg-black/5 cursor-pointer"
+                >
+                  انصراف
+                </button>
+                <button
+                  type="button"
+                  onClick={saveSettingsSubSection}
+                  className="px-5 py-2 rounded-xl bg-[var(--hb-primary)] text-white text-[14px] font-bold hover:bg-[var(--hb-primary-dark)] cursor-pointer"
+                >
+                  ذخیره
+                </button>
+              </>
             ) : (
               <button
                 type="button"
                 onClick={() => {
+                  settingsSnapshotRef.current = null;
                   setShowSettingsDialog(false);
                   setSettingsSection('menu');
                 }}
@@ -3161,7 +3463,7 @@ export function App() {
             <div className="flex flex-col gap-2.5">
               <button
                 type="button"
-                onClick={() => setSettingsSection('profile')}
+                onClick={() => openSettingsSubSection('profile')}
                 className="w-full rounded-2xl bg-[#F8FAFC] hover:bg-[#F0FDFA] border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-right"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -3181,7 +3483,7 @@ export function App() {
 
               <button
                 type="button"
-                onClick={() => setSettingsSection('term')}
+                onClick={() => openSettingsSubSection('term')}
                 className="w-full rounded-2xl bg-[#F8FAFC] hover:bg-[#F0FDFA] border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-right"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -3202,7 +3504,7 @@ export function App() {
 
               <button
                 type="button"
-                onClick={() => setSettingsSection('promotion')}
+                onClick={() => openSettingsSubSection('promotion')}
                 className="w-full rounded-2xl bg-[#F8FAFC] hover:bg-[#F0FDFA] border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-right"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -3226,7 +3528,7 @@ export function App() {
 
               <button
                 type="button"
-                onClick={() => setSettingsSection('appearance')}
+                onClick={() => openSettingsSubSection('appearance')}
                 className="w-full rounded-2xl bg-[#F8FAFC] hover:bg-[#F0FDFA] border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-right"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -3245,7 +3547,7 @@ export function App() {
 
               <button
                 type="button"
-                onClick={() => setSettingsSection('reminder')}
+                onClick={() => openSettingsSubSection('reminder')}
                 className="w-full rounded-2xl bg-[#F8FAFC] hover:bg-[#F0FDFA] border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-right"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -3269,7 +3571,7 @@ export function App() {
                 onClick={() => {
                   setPinInput('');
                   setPinConfirm('');
-                  setSettingsSection('security');
+                  openSettingsSubSection('security');
                 }}
                 className="w-full rounded-2xl bg-[#F8FAFC] hover:bg-[#F0FDFA] border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-right"
               >
@@ -3289,7 +3591,7 @@ export function App() {
 
               <button
                 type="button"
-                onClick={() => setSettingsSection('backup')}
+                onClick={() => openSettingsSubSection('backup')}
                 className="w-full rounded-2xl bg-[#F8FAFC] hover:bg-[#F0FDFA] border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 cursor-pointer transition text-right"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -3343,11 +3645,11 @@ export function App() {
           {settingsSection === 'profile' && (
             <div className="flex flex-col gap-3">
               <p className="text-[13px] text-slate-500 leading-relaxed">
-                این مشخصات و لوگوی دانشگاه به‌صورت پیش‌فرض روی برگه‌های امتحان رسمی (درس‌بان) و گزارش‌های PDF ارتقا (رتبه‌بان) درج می‌شوند.
+                این مشخصات و لوگوی دانشگاه مستقیماً در سربرگ فرم ۵صفحه‌ای ترفیع (رتبه‌بان) و برگه امتحان رسمی (درس‌بان) درج می‌شوند.
               </p>
 
               <div className="flex flex-col gap-1">
-                <label className="text-[12.5px] font-bold text-slate-700">نام استاد</label>
+                <label className="text-[12.5px] font-bold text-slate-700">نام و نام خانوادگی استاد</label>
                 <input
                   type="text"
                   value={settings.professorName ?? ''}
@@ -3358,6 +3660,104 @@ export function App() {
                   className="w-full h-11 px-3.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-[14px] text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
                 />
               </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[12px] font-bold text-slate-700">دانشکده</label>
+                  <input
+                    type="text"
+                    value={settings.faculty ?? ''}
+                    onChange={(e) =>
+                      setSettings((prev) => ({ ...prev, faculty: e.target.value }))
+                    }
+                    placeholder="نام دانشکده"
+                    className="w-full h-10 px-3 rounded-xl bg-[#F8FAFC] border border-slate-200 text-[13px] text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="text-[12px] font-bold text-slate-700">گروه آموزشی</label>
+                  <input
+                    type="text"
+                    value={settings.department ?? ''}
+                    onChange={(e) =>
+                      setSettings((prev) => ({ ...prev, department: e.target.value }))
+                    }
+                    placeholder="گروه آموزشی"
+                    className="w-full h-10 px-3 rounded-xl bg-[#F8FAFC] border border-slate-200 text-[13px] text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[12px] font-bold text-slate-700">نوع استخدام</label>
+                  <select
+                    value={settings.employmentType ?? ''}
+                    onChange={(e) =>
+                      setSettings((prev) => ({ ...prev, employmentType: e.target.value }))
+                    }
+                    className="w-full h-10 px-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-[13px] text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                  >
+                    <option value="">انتخاب کنید</option>
+                    <option value="رسمی قطعی">رسمی قطعی</option>
+                    <option value="رسمی آزمایشی">رسمی آزمایشی</option>
+                    <option value="پیمانی">پیمانی</option>
+                    <option value="حق‌التدریس">حق‌التدریس</option>
+                    <option value="سایر">سایر</option>
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="text-[12px] font-bold text-slate-700">مرتبه علمی</label>
+                  <select
+                    value={settings.academicRank ?? ''}
+                    onChange={(e) =>
+                      setSettings((prev) => ({ ...prev, academicRank: e.target.value }))
+                    }
+                    className="w-full h-10 px-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-[13px] text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                  >
+                    <option value="">انتخاب کنید</option>
+                    <option value="مربی">مربی</option>
+                    <option value="استادیار">استادیار</option>
+                    <option value="دانشیار">دانشیار</option>
+                    <option value="استاد">استاد</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[12px] font-bold text-slate-700">پایه فعلی</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={settings.currentGrade ?? ''}
+                    onChange={(e) =>
+                      setSettings((prev) => ({ ...prev, currentGrade: e.target.value }))
+                    }
+                    placeholder="مثلاً: ۸"
+                    className="w-full h-10 px-3 rounded-xl bg-[#F8FAFC] border border-slate-200 text-[13px] text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="text-[12px] font-bold text-slate-700">پایه درخواستی جدید</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={settings.requestedGrade ?? ''}
+                    onChange={(e) =>
+                      setSettings((prev) => ({ ...prev, requestedGrade: e.target.value }))
+                    }
+                    placeholder="مثلاً: ۹"
+                    className="w-full h-10 px-3 rounded-xl bg-[#F8FAFC] border border-slate-200 text-[13px] text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                  />
+                </div>
+              </div>
+
+              <DateField
+                label="تاریخ آخرین ترفیع اخذ شده"
+                value={settings.lastPromotionDate || 'انتخاب تاریخ'}
+                onClick={() => setShowLastPromotionDatePicker(true)}
+              />
 
               <div className="flex flex-col gap-1">
                 <label className="text-[12.5px] font-bold text-slate-700">نام دانشگاه</label>
@@ -3471,7 +3871,6 @@ export function App() {
                     type="button"
                     onClick={() => {
                       setSettings((prev) => ({ ...prev, promotionDate: undefined }));
-                      setMessage('فیلتر سال ترفیع حذف شد؛ مجموع کل دوره‌ها نمایش داده می‌شود.');
                     }}
                     className="w-full h-[40px] px-4 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-[13px] font-semibold cursor-pointer transition"
                   >

@@ -144,6 +144,16 @@ export function parseBackupFileText(text: string): {
     ...(typeof c.maxAbsences === 'number' && Number.isFinite(c.maxAbsences)
       ? { maxAbsences: Math.max(0, Math.floor(c.maxAbsences)) }
       : {}),
+    ...(typeof c.credits === 'number' && Number.isFinite(c.credits) && c.credits > 0
+      ? { credits: Math.max(1, Math.min(12, Math.round(c.credits))) }
+      : {}),
+    ...(c.degreeLevel === 'associate' ||
+    c.degreeLevel === 'bachelor' ||
+    c.degreeLevel === 'master' ||
+    c.degreeLevel === 'phd'
+      ? { degreeLevel: c.degreeLevel }
+      : {}),
+    ...(c.teachingLocation ? { teachingLocation: String(c.teachingLocation) } : {}),
   }));
 
   const hasLastFirstOrder =

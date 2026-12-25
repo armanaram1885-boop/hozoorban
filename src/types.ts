@@ -12,6 +12,8 @@ export type AppThemeId =
   | 'gray'
   | 'dark';
 
+export type DegreeLevel = 'associate' | 'bachelor' | 'master' | 'phd';
+
 export interface Course {
   id: number;
   title: string;
@@ -22,6 +24,9 @@ export interface Course {
   classTime: string;
   term?: string;
   maxAbsences?: number;
+  credits?: number;
+  degreeLevel?: DegreeLevel;
+  teachingLocation?: string;
 }
 
 export interface Student {
@@ -89,6 +94,13 @@ export interface AppSettings {
   activeTerm?: string;
   promotionDate?: string;
   professorName?: string;
+  faculty?: string;
+  department?: string;
+  employmentType?: string;
+  academicRank?: string;
+  currentGrade?: string;
+  lastPromotionDate?: string;
+  requestedGrade?: string;
   universityName?: string;
   universityLogoDataUrl?: string;
 }
@@ -116,6 +128,13 @@ export interface BackupPayload extends HozorbanDatabaseState {
       | 'activeTerm'
       | 'promotionDate'
       | 'professorName'
+      | 'faculty'
+      | 'department'
+      | 'employmentType'
+      | 'academicRank'
+      | 'currentGrade'
+      | 'lastPromotionDate'
+      | 'requestedGrade'
       | 'universityName'
       | 'universityLogoDataUrl'
     >
@@ -174,6 +193,36 @@ export interface QuestionBankItem {
 export type FacultyArticle = 'cultural' | 'educational' | 'research' | 'executive';
 export type PointEntryStatus = 'recorded' | 'pending' | 'approved';
 
+export type ResearchSubType =
+  | 'book_author'
+  | 'book_reprint'
+  | 'book_review'
+  | 'book_critical'
+  | 'book_translation'
+  | 'journal_isc'
+  | 'journal_promo'
+  | 'journal_review'
+  | 'journal_thesis'
+  | 'conf_full'
+  | 'conf_abstract'
+  | 'thesis_supervision'
+  | 'scientific_report'
+  | 'peer_review'
+  | 'artistic_work'
+  | 'patent'
+  | 'other';
+
+export type ExecutiveSubType =
+  | 'conf_secretary'
+  | 'scientific_pole'
+  | 'editorial_board'
+  | 'workshop_exhibition'
+  | 'website_design'
+  | 'univ_ministry_exec'
+  | 'msrt_committee'
+  | 'park_council'
+  | 'other';
+
 export interface FacultyPointEntry {
   id: number;
   article: FacultyArticle;
@@ -187,6 +236,27 @@ export interface FacultyPointEntry {
   note?: string;
   attachment?: StoredFileMeta;
   createdAt: number;
+  // Article 1 (cultural) & shared
+  academicRank?: string;
+  approver?: string;
+  collaborators?: string;
+  // Article 2 (educational)
+  teachingLocation?: string;
+  degreeLevel?: DegreeLevel;
+  credits?: number;
+  semesterHalf?: 'first' | 'second';
+  studentCount?: number;
+  // Article 3 (research / technology)
+  researchKind?: 'research' | 'technology';
+  researchSubType?: ResearchSubType;
+  trackingCode?: string;
+  // Article 4 (executive)
+  executiveSubType?: ExecutiveSubType;
+  location?: string;
+  orderNumber?: string;
+  orderDate?: string;
+  endDate?: string;
+  durationMonths?: number;
 }
 
 export interface FacultyArticleTargets {
@@ -199,6 +269,9 @@ export interface FacultyArticleTargets {
 export interface FacultyPointsState {
   entries: FacultyPointEntry[];
   targets: FacultyArticleTargets;
+  reservedResearch2YearsAgo?: number;
+  reservedResearch1YearAgo?: number;
+  reservedResearchCurrentYear?: number;
 }
 
 export interface MaterialsState {

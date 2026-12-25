@@ -912,7 +912,7 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
       <button
         type="button"
         onClick={() => (tab === 'materials' ? openNewMaterial('handout') : openNewQuestion())}
-        className="fixed bottom-[84px] left-1/2 -translate-x-1/2 z-20 h-[46px] px-5 rounded-[16px] bg-[var(--hb-primary)] hover:bg-[var(--hb-primary-dark)] text-white text-[13.5px] font-bold shadow-[0_6px_20px_rgba(15,23,42,0.22)] flex items-center gap-2 cursor-pointer whitespace-nowrap active:scale-[0.98] transition-transform"
+        className="fixed bottom-[24px] left-1/2 -translate-x-1/2 z-20 h-[48px] px-5 rounded-[18px] bg-[var(--hb-primary)] hover:bg-[var(--hb-primary-dark)] text-white text-[13.5px] font-bold shadow-[0_8px_24px_rgba(15,23,42,0.22)] flex items-center gap-2 cursor-pointer whitespace-nowrap active:scale-[0.98] transition-transform"
       >
         <Plus className="w-4.5 h-4.5" strokeWidth={2.5} />
         <span>{tab === 'materials' ? 'افزودن جزوه یا فایل' : 'افزودن سوال جدید'}</span>

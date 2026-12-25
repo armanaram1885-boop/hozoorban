@@ -410,6 +410,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       <Users className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>{sCount > 0 ? `${toPersianDigits(sCount)} دانشجو` : 'بدون دانشجو'}</span>
                     </span>
+                    {course.credits ? (
+                      <span className="text-[10.5px] font-bold text-[var(--hb-primary-text)] whitespace-nowrap tabular-nums">
+                        {toPersianDigits(course.credits)} واحد{sCount >= 40 ? ' (×۲)' : ''}
+                      </span>
+                    ) : null}
                   </div>
                   <ChevronLeft className="w-4 h-4 text-slate-400 group-hover:text-[#0F766E] transition-colors shrink-0" />
                 </div>

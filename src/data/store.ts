@@ -122,6 +122,9 @@ export function addCourseToState(
     classTime: string;
     term?: string;
     maxAbsences?: number;
+    credits?: number;
+    degreeLevel?: Course['degreeLevel'];
+    teachingLocation?: string;
   },
 ): { state: HozorbanDatabaseState; course: Course } {
   const course: Course = {
@@ -137,6 +140,12 @@ export function addCourseToState(
       typeof input.maxAbsences === 'number' && Number.isFinite(input.maxAbsences)
         ? Math.max(0, Math.floor(input.maxAbsences))
         : 3,
+    credits:
+      typeof input.credits === 'number' && Number.isFinite(input.credits) && input.credits > 0
+        ? Math.max(1, Math.min(12, Math.round(input.credits)))
+        : 3,
+    degreeLevel: input.degreeLevel || 'bachelor',
+    teachingLocation: input.teachingLocation?.trim() || undefined,
   };
   return {
     course,
