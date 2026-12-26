@@ -277,6 +277,8 @@ export interface FacultyPointsState {
 export interface MaterialsState {
   materials: CourseMaterialItem[];
   questions: QuestionBankItem[];
+  examHeaderDataUrl?: string;
+  examHeaderName?: string;
 }
 
 export type ScheduleEventKind = 'exam' | 'defense' | 'meeting' | 'deadline' | 'other';

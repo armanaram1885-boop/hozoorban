@@ -1,6 +1,11 @@
 import html2canvas from 'html2canvas';
 import { PDFDocument } from 'pdf-lib';
-import type { FacultyArticle, FacultyPointEntry, FacultyPointsState } from '../types';
+import type {
+  FacultyArticle,
+  FacultyPointEntry,
+  FacultyPointsState,
+  QuestionBankItem,
+} from '../types';
 import {
   classifyPromotionPeriod,
   FACULTY_ARTICLES,
@@ -11,8 +16,10 @@ import {
 import { formatFileSize, getAttachmentRecord } from './fileDb';
 import { persianDate, toPersianDigits } from './persian';
 import {
+  buildExamPaperHtml,
   buildPromotionReportHtml,
   escapeHtml,
+  type ExamPaperConfig,
   type PromotionReportConfig,
 } from './printTemplates';
 
@@ -831,6 +838,61 @@ export async function exportAttachmentsDossierPdf(
     attachmentCount: totalCount,
     skippedCount,
   };
+}
+
+export async function exportExamPaperPdf(
+  config: ExamPaperConfig,
+  questions: QuestionBankItem[],
+): Promise<{ filename: string; bytes: Uint8Array }> {
+  const html = buildExamPaperHtml(config, questions);
+  const renderWidth = 794; // A4 portrait at ~96 DPI
+  const { doc, cleanup } = await mountOffscreenIframe(html, renderWidth, 1123);
+
+  try {
+    const fontStyle = doc.createElement('style');
+    fontStyle.textContent = `
+      ${vazirmatnFontFaceCss()}
+      body { padding: 0 !important; background: #ffffff !important; }
+      .sheet { min-height: 1086px !important; }
+    `;
+    doc.head.appendChild(fontStyle);
+
+    await waitForDocumentAssets(doc);
+    swapRtlParensForHtml2Canvas(doc);
+
+    const sheetEl = doc.querySelector<HTMLElement>('.sheet');
+    if (!sheetEl) {
+      throw new Error('محتوای برگه امتحان یافت نشد.');
+    }
+
+    const pdf = await PDFDocument.create();
+    const margin = 18;
+    const availW = A4_PORTRAIT_W - margin * 2;
+    const availH = A4_PORTRAIT_H - margin * 2;
+
+    sheetEl.style.width = `${renderWidth - 6}px`;
+    sheetEl.style.margin = '0 auto';
+    sheetEl.style.background = '#ffffff';
+    const captured = await captureElementAsPng(sheetEl, renderWidth, 2);
+    const img = await pdf.embedPng(captured.bytes);
+
+    // Always fit the entire exam sheet cleanly onto ONE single A4 portrait page
+    const fit = fitRect(img.width, img.height, availW, availH);
+    const pdfPage = pdf.addPage([A4_PORTRAIT_W, A4_PORTRAIT_H]);
+    pdfPage.drawImage(img, {
+      x: margin + fit.offsetX,
+      y: A4_PORTRAIT_H - margin - fit.h - fit.offsetY,
+      width: fit.w,
+      height: fit.h,
+    });
+
+    const bytes = await pdf.save();
+    const cleanCourse = (config.courseName || 'exam').trim().replace(/[:\\/*?"<>|\s]+/g, '-');
+    const filename = `exam-${cleanCourse}-${persianDate(Date.now()).replace(/\//g, '-')}.pdf`;
+    return { filename, bytes };
+  } finally {
+    cleanup();
+  }
 }
 
 export { FACULTY_ARTICLES };

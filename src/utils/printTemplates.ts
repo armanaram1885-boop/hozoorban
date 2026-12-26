@@ -69,16 +69,33 @@ export function downloadHtmlDocument(html: string, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+export const DEFAULT_EXAM_INSTRUCTIONS_TITLE =
+  'با سلام لطفا قبل از پاسخ به سوال ها به نکات زیر توجه داشته باشید:';
+
+export const DEFAULT_EXAM_INSTRUCTIONS_LINES = [
+  'سوال ها را در پاسخنامه به ترتیب بنویسید در صورتی که جواب یک سوال را نمی دانید جای آن را خالی بگذارید.',
+  'پاسخ ها به خط خوانا نوشته شود.',
+];
+
+export const DEFAULT_QUESTIONS_HEADING = 'سوال ها:';
+
 export interface ExamPaperConfig {
   examTitle: string;
   universityName: string;
   universityLogoSrc: string;
+  universityLogoLeftSrc?: string;
+  customHeaderImageUrl?: string;
   courseName: string;
   major: string;
   professorName: string;
   examDate: string;
   duration: string;
   allowedItems: string;
+  instructionsTitle?: string;
+  instructionsLines?: string[];
+  attendanceBonusPoints?: number;
+  autoScoringNote?: boolean;
+  questionsHeading?: string;
   includeAnswerKey: boolean;
   showAnswerLines: boolean;
   showPoints: boolean;
@@ -86,24 +103,119 @@ export interface ExamPaperConfig {
 
 const OPTION_LABELS = ['الف', 'ب', 'ج', 'د'];
 
+function formatFaNumber(value: number): string {
+  const rounded = Math.round(value * 100) / 100;
+  return toPersianDigits(rounded);
+}
+
+/**
+ * Shared pure helper used by HTML, PDF, and Word (.docx) exports so
+ * instructions and the auto-generated scoring note are always identical.
+ */
+export function buildExamInstructionsLines(
+  config: ExamPaperConfig,
+  questions: QuestionBankItem[],
+): string[] {
+  const baseLines = (
+    config.instructionsLines !== undefined
+      ? config.instructionsLines
+      : DEFAULT_EXAM_INSTRUCTIONS_LINES
+  )
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => (line.startsWith('-') ? line : `-${line}`));
+
+  const shouldAddScoringNote = config.autoScoringNote !== false;
+  if (!shouldAddScoringNote || questions.length === 0) {
+    return baseLines;
+  }
+
+  const validPoints = questions.map((q) =>
+    typeof q.points === 'number' && Number.isFinite(q.points) && q.points > 0
+      ? Math.round(q.points * 100) / 100
+      : 0,
+  );
+  const sumPoints = Math.round(validPoints.reduce((acc, p) => acc + p, 0) * 100) / 100;
+  const bonus =
+    typeof config.attendanceBonusPoints === 'number' &&
+    Number.isFinite(config.attendanceBonusPoints) &&
+    config.attendanceBonusPoints > 0
+      ? Math.round(config.attendanceBonusPoints * 100) / 100
+      : 0;
+
+  if (sumPoints <= 0 && bonus <= 0) {
+    return baseLines;
+  }
+
+  const firstPositive = validPoints[0] ?? 0;
+  const allEqualPositive =
+    firstPositive > 0 && validPoints.every((p) => Math.abs(p - firstPositive) < 0.001);
+
+  if (allEqualPositive && bonus > 0) {
+    baseLines.push(
+      `- هر سوال ${formatFaNumber(firstPositive)} نمره دارد و ${formatFaNumber(bonus)} نمره برای حضور و فعالیت کلاسی در نظر گرفته شده است.`,
+    );
+  } else if (allEqualPositive) {
+    baseLines.push(`- هر سوال ${formatFaNumber(firstPositive)} نمره دارد.`);
+  } else if (sumPoints > 0 && bonus > 0) {
+    baseLines.push(
+      `- جمع بارم سوالات ${formatFaNumber(sumPoints)} نمره است و ${formatFaNumber(bonus)} نمره برای حضور و فعالیت کلاسی در نظر گرفته شده است.`,
+    );
+  } else if (sumPoints > 0) {
+    baseLines.push(`- جمع بارم سوالات ${formatFaNumber(sumPoints)} نمره است.`);
+  } else if (bonus > 0) {
+    baseLines.push(`- ${formatFaNumber(bonus)} نمره برای حضور و فعالیت کلاسی در نظر گرفته شده است.`);
+  }
+
+  return baseLines;
+}
+
 export function buildExamPaperHtml(
   config: ExamPaperConfig,
   questions: QuestionBankItem[],
 ): string {
-  const totalPoints = questions.reduce(
-    (sum, q) => sum + (typeof q.points === 'number' && Number.isFinite(q.points) ? q.points : 0),
-    0,
+  const logoRightUrl = escapeHtml(config.universityLogoSrc || '/university-logo.png');
+  const titleText = escapeHtml(
+    config.examTitle || 'امتحان پایان نیمسال اول سال تحصیلی ۱۴۰۶–۱۴۰۵',
   );
-  const logoUrl = escapeHtml(config.universityLogoSrc || '/university-logo.png');
-  const titleText = escapeHtml(config.examTitle || 'امتحان پایان نیمسال');
   const uniName = escapeHtml(config.universityName || 'دانشگاه حضرت معصومه (س)');
+  const hasCustomHeader = Boolean(config.customHeaderImageUrl?.startsWith('data:image/'));
+  const customHeaderHtml = hasCustomHeader
+    ? `<div class="custom-header-wrap"><img src="${escapeHtml(config.customHeaderImageUrl!)}" alt="سربرگ امتحان" class="custom-header-img" /></div>`
+    : '';
+
+  const instructionsTitle = escapeHtml(
+    config.instructionsTitle !== undefined
+      ? config.instructionsTitle.trim()
+      : DEFAULT_EXAM_INSTRUCTIONS_TITLE,
+  );
+  const instructionLines = buildExamInstructionsLines(config, questions);
+  const questionsHeading = escapeHtml(
+    config.questionsHeading?.trim() || DEFAULT_QUESTIONS_HEADING,
+  );
+
+  const originPrefix =
+    typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+
+  const instructionsHtml =
+    instructionsTitle || instructionLines.length > 0
+      ? `<div class="instructions-block">
+          ${instructionsTitle ? `<div class="instructions-title">${instructionsTitle}</div>` : ''}
+          ${instructionLines
+            .map((line) => `<div class="instructions-line">${escapeHtml(line)}</div>`)
+            .join('')}
+        </div>`
+      : '';
+
+  const dense = questions.length >= 9;
+  const veryDense = questions.length >= 13;
 
   const questionRows = questions
     .map((q, idx) => {
       const qNum = toPersianDigits(idx + 1);
       const pts =
-        config.showPoints && typeof q.points === 'number' && Number.isFinite(q.points)
-          ? `<span class="q-points">(${toPersianDigits(q.points)} نمره)</span>`
+        config.showPoints && typeof q.points === 'number' && Number.isFinite(q.points) && q.points > 0
+          ? `<span class="q-points">(${formatFaNumber(q.points)} نمره)</span>`
           : '';
       const optionsHtml =
         q.kind === 'mcq' && q.options && q.options.some((o) => o.trim())
@@ -121,7 +233,7 @@ export function buildExamPaperHtml(
         config.showAnswerLines && (q.kind === 'descriptive' || q.kind === 'short')
           ? `<div class="answer-lines">${
               q.kind === 'descriptive'
-                ? '<div></div><div></div><div></div>'
+                ? '<div></div><div></div>'
                 : '<div></div>'
             }</div>`
           : '';
@@ -133,7 +245,7 @@ export function buildExamPaperHtml(
       return `
         <div class="q-block">
           <div class="q-head">
-            <div class="q-prompt"><strong>${qNum}.</strong> ${escapeHtml(q.prompt).replace(/\n/g, '<br/>')}</div>
+            <div class="q-prompt"><span class="q-num">${qNum}.</span> ${escapeHtml(q.prompt).replace(/\n/g, '<br/>')}</div>
             ${pts}
           </div>
           ${optionsHtml}
@@ -144,34 +256,17 @@ export function buildExamPaperHtml(
     })
     .join('');
 
-  const answerKeyRows = config.includeAnswerKey
-    ? `
-      <div class="page-break"></div>
-      <div class="sheet">
-        <div class="header-band">
-          <img src="${logoUrl}" alt="${uniName}" class="uni-logo" />
-          <div class="header-center">
-            <div class="exam-title">کلید پاسخنامه — ${titleText}</div>
-            <div class="exam-sub">${escapeHtml(config.courseName || '—')}${config.professorName ? ` · استاد: ${escapeHtml(config.professorName)}` : ''}</div>
-          </div>
-          <img src="${logoUrl}" alt="${uniName}" class="uni-logo" />
+  const headerBandHtml = hasCustomHeader
+    ? `${customHeaderHtml}${config.examTitle ? `<div class="custom-header-sub"><strong>${titleText}</strong></div>` : ''}`
+    : `<div class="header-band">
+        <div class="logo-slot logo-right">
+          <img src="${logoRightUrl}" alt="${uniName}" class="uni-logo" />
         </div>
-        <div class="questions-area">
-          ${questions
-            .map((q, idx) => {
-              const ans = q.answer?.trim() || 'پاسخ ثبت نشده است.';
-              return `
-                <div class="key-row">
-                  <strong>سوال ${toPersianDigits(idx + 1)}:</strong>
-                  <span>${escapeHtml(ans).replace(/\n/g, '<br/>')}</span>
-                </div>
-              `;
-            })
-            .join('')}
+        <div class="header-center">
+          <div class="exam-title">${titleText}</div>
         </div>
-      </div>
-    `
-    : '';
+        <div class="logo-slot logo-left" aria-hidden="true"></div>
+      </div>`;
 
   return `<!doctype html>
 <html lang="fa" dir="rtl">
@@ -179,79 +274,183 @@ export function buildExamPaperHtml(
   <meta charset="UTF-8" />
   <title>${titleText}</title>
   <style>
-    @page { size: A4 portrait; margin: 10mm; }
+    @font-face {
+      font-family: "Vazirmatn";
+      src: url("${originPrefix}/fonts/Vazirmatn-Regular.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "Vazirmatn";
+      src: url("${originPrefix}/fonts/Vazirmatn-SemiBold.woff2") format("woff2");
+      font-weight: 600;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "Vazirmatn";
+      src: url("${originPrefix}/fonts/Vazirmatn-Bold.woff2") format("woff2");
+      font-weight: 700;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "Vazirmatn";
+      src: url("${originPrefix}/fonts/Vazirmatn-ExtraBold.woff2") format("woff2");
+      font-weight: 800;
+      font-style: normal;
+    }
+    @page { size: A4 portrait; margin: 7mm; }
     * { box-sizing: border-box; }
     body {
       font-family: "Vazirmatn", "B Nazanin", "Tahoma", sans-serif;
-      color: #111827;
+      color: #000000;
       background: #ffffff;
       margin: 0;
       padding: 0;
       direction: rtl;
-      font-size: 13px;
-      line-height: 1.7;
+      font-size: ${veryDense ? '11.5px' : dense ? '12.5px' : '13.5px'};
+      line-height: ${veryDense ? '1.55' : dense ? '1.68' : '1.8'};
     }
     .sheet {
-      border: 3px double #111827;
-      padding: 10px 14px 16px;
-      min-height: 268mm;
+      border: 3.5px solid #1f2937;
+      padding: 2.5px;
+      background: #ffffff;
+      min-height: 279mm;
       display: flex;
       flex-direction: column;
+    }
+    .sheet-inner {
+      border: 1.2px solid #000000;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: #ffffff;
     }
     .header-band {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      border-bottom: 2px solid #111827;
-      padding: 6px 8px 10px;
-      background: #f8fafc;
+      gap: 10px;
+      padding: ${dense ? '7px 16px 6px' : '10px 18px 8px'};
+      border-bottom: 3px double #000000;
+      background: #ffffff;
+    }
+    .logo-slot {
+      width: 86px;
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .logo-right {
+      justify-content: flex-start;
+    }
+    .logo-left {
+      justify-content: flex-end;
     }
     .uni-logo {
-      width: 62px;
-      height: 62px;
+      height: ${dense ? '62px' : '72px'};
+      width: auto;
+      max-width: 78px;
       object-fit: contain;
-      flex-shrink: 0;
     }
     .header-center {
       flex: 1;
       text-align: center;
+      padding: 0 6px;
     }
     .exam-title {
-      font-size: 17px;
+      font-size: ${dense ? '16.5px' : '18px'};
       font-weight: 800;
-      color: #0f172a;
+      color: #000000;
+      line-height: 1.45;
     }
-    .exam-sub {
-      font-size: 12px;
-      color: #334155;
-      margin-top: 2px;
+    .custom-header-wrap {
+      width: 100%;
+      border-bottom: 2px solid #000000;
+      padding: 5px 8px;
+      text-align: center;
+      background: #ffffff;
+    }
+    .custom-header-img {
+      width: 100%;
+      max-height: 135px;
+      object-fit: contain;
+      display: block;
+      margin: 0 auto;
+    }
+    .custom-header-sub {
+      text-align: center;
+      padding: 5px 10px;
+      font-size: 13.5px;
+      color: #000000;
+      background: #ffffff;
+      border-bottom: 2px solid #000000;
     }
     table.meta-table {
       width: 100%;
       border-collapse: collapse;
-      margin-top: 0;
+      table-layout: fixed;
+      border-bottom: 2.2px solid #000000;
+      background: #ffffff;
     }
     table.meta-table td {
-      border: 1.5px solid #111827;
-      padding: 5px 9px;
-      font-size: 12.5px;
+      border: 1.3px solid #1f2937;
+      padding: ${dense ? '4px 10px 5px' : '6px 12px 7px'};
+      font-size: ${dense ? '12.5px' : '13px'};
       width: 50%;
+      color: #000000;
+      background: #ffffff;
+      vertical-align: middle;
+      line-height: 1.45;
+    }
+    table.meta-table tr.meta-row-student td {
+      background: #ffffff;
+      height: ${dense ? '48px' : '60px'};
+      vertical-align: top;
+      padding-top: 7px;
     }
     .meta-label {
-      font-weight: 700;
-      color: #0f172a;
+      font-weight: 600;
+      color: #000000;
     }
-    .meta-row-student td {
-      background: #f8fafc;
-      padding: 7px 9px;
+    .meta-val {
+      font-weight: 800;
+      color: #000000;
     }
-    .questions-area {
-      padding: 14px 6px 8px;
+    .exam-body {
+      padding: ${veryDense ? '14px 26px 12px' : dense ? '18px 32px 16px' : '26px 38px 18px'};
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: #ffffff;
+    }
+    .instructions-block {
+      margin-bottom: ${veryDense ? '10px' : dense ? '14px' : '20px'};
+      color: #000000;
+    }
+    .instructions-title {
+      font-size: ${dense ? '13px' : '14px'};
+      font-weight: 800;
+      margin-bottom: 4px;
+      line-height: 1.65;
+    }
+    .instructions-line {
+      font-size: ${dense ? '12px' : '13px'};
+      font-weight: 500;
+      margin-right: 12px;
+      line-height: ${dense ? '1.65' : '1.8'};
+    }
+    .questions-heading {
+      font-size: ${dense ? '13.5px' : '14.5px'};
+      font-weight: 800;
+      color: #000000;
+      margin: ${dense ? '10px 0 8px' : '16px 0 12px'};
+    }
+    .questions-list {
       flex: 1;
     }
     .q-block {
-      margin-bottom: 14px;
+      margin-bottom: ${veryDense ? '7px' : dense ? '10px' : '13px'};
+      margin-right: ${dense ? '16px' : '24px'};
       break-inside: avoid;
       page-break-inside: avoid;
     }
@@ -259,55 +458,54 @@ export function buildExamPaperHtml(
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
     }
     .q-prompt {
       flex: 1;
-      font-size: 13px;
-      font-weight: 500;
+      font-size: ${veryDense ? '11.8px' : dense ? '12.8px' : '13.8px'};
+      font-weight: 600;
+      color: #000000;
+      line-height: ${veryDense ? '1.55' : dense ? '1.7' : '1.85'};
+    }
+    .q-num {
+      font-weight: 700;
+      margin-left: 2px;
     }
     .q-points {
       font-size: 11.5px;
       font-weight: 700;
       white-space: nowrap;
       color: #1f2937;
+      padding-top: 2px;
     }
     .options-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 4px 18px;
-      padding: 6px 18px 2px 0;
-      font-size: 12.5px;
+      gap: 3px 16px;
+      padding: 4px 20px 2px 0;
+      font-size: ${dense ? '11.8px' : '12.8px'};
     }
     .tf-row {
       display: flex;
-      gap: 28px;
-      padding: 6px 18px 2px 0;
-      font-size: 12.5px;
+      gap: 24px;
+      padding: 4px 20px 2px 0;
+      font-size: ${dense ? '11.8px' : '12.8px'};
     }
     .answer-lines {
-      margin: 8px 18px 4px 0;
+      margin: 5px 20px 3px 0;
     }
     .answer-lines div {
-      height: 22px;
+      height: 19px;
       border-bottom: 1px dashed #9ca3af;
     }
-    .sheet-footer {
-      border-top: 1px solid #cbd5e1;
-      padding-top: 6px;
-      display: flex;
-      justify-content: space-between;
-      font-size: 11px;
-      color: #475569;
-    }
-    .page-break {
-      page-break-before: always;
-      break-before: page;
-    }
-    .key-row {
-      padding: 8px 6px;
-      border-bottom: 1px dashed #cbd5e1;
-      break-inside: avoid;
+    .sheet-closing {
+      margin-top: auto;
+      padding: 14px 28px 14px;
+      text-align: left;
+      font-size: ${dense ? '12.5px' : '13.5px'};
+      font-weight: 700;
+      color: #000000;
+      background: #ffffff;
     }
     @media print {
       body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -316,45 +514,39 @@ export function buildExamPaperHtml(
 </head>
 <body>
   <div class="sheet">
-    <div class="header-band">
-      <img src="${logoUrl}" alt="${uniName}" class="uni-logo" />
-      <div class="header-center">
-        <div class="exam-title">${titleText}</div>
-        ${config.showPoints && totalPoints > 0 ? `<div class="exam-sub">جمع بارم: ${toPersianDigits(Math.round(totalPoints * 100) / 100)} نمره</div>` : ''}
+    <div class="sheet-inner">
+      ${headerBandHtml}
+
+      <table class="meta-table">
+        <tr>
+          <td><span class="meta-label">نام درس:</span> <span class="meta-val">${escapeHtml(config.courseName || '')}</span></td>
+          <td><span class="meta-label">تاریخ امتحان:</span> <span class="meta-val">${escapeHtml(config.examDate || '')}</span></td>
+        </tr>
+        <tr>
+          <td><span class="meta-label">رشته تحصیلی:</span> <span class="meta-val">${escapeHtml(config.major || '')}</span></td>
+          <td><span class="meta-label">نام استاد:</span> <span class="meta-val">${escapeHtml(config.professorName || '')}</span></td>
+        </tr>
+        <tr>
+          <td><span class="meta-label">مدت زمان آزمون:</span> <span class="meta-val">${escapeHtml(config.duration || '')}</span></td>
+          <td><span class="meta-label">وسایل مجاز برای آزمون:</span> <span class="meta-val">${escapeHtml(config.allowedItems || '-------')}</span></td>
+        </tr>
+        <tr class="meta-row-student">
+          <td><span class="meta-label">نام و نام خانوادگی دانشجو:</span></td>
+          <td><span class="meta-label">شماره دانشجویی:</span></td>
+        </tr>
+      </table>
+
+      <div class="exam-body">
+        ${instructionsHtml}
+        <div class="questions-heading">${questionsHeading}</div>
+        <div class="questions-list">
+          ${questionRows || '<p style="color:#64748b;text-align:center;">سوالی انتخاب نشده است.</p>'}
+        </div>
       </div>
-      <img src="${logoUrl}" alt="${uniName}" class="uni-logo" />
-    </div>
 
-    <table class="meta-table">
-      <tr>
-        <td><span class="meta-label">نام درس:</span> ${escapeHtml(config.courseName || '................')}</td>
-        <td><span class="meta-label">تاریخ امتحان:</span> ${escapeHtml(config.examDate || '................')}</td>
-      </tr>
-      <tr>
-        <td><span class="meta-label">رشته تحصیلی:</span> ${escapeHtml(config.major || '................')}</td>
-        <td><span class="meta-label">نام استاد:</span> ${escapeHtml(config.professorName || '................')}</td>
-      </tr>
-      <tr>
-        <td><span class="meta-label">مدت زمان آزمون:</span> ${escapeHtml(config.duration || '................')}</td>
-        <td><span class="meta-label">وسایل مجاز برای آزمون:</span> ${escapeHtml(config.allowedItems || '................')}</td>
-      </tr>
-      <tr class="meta-row-student">
-        <td><span class="meta-label">نام و نام خانوادگی دانشجو:</span></td>
-        <td><span class="meta-label">شماره دانشجویی:</span></td>
-      </tr>
-    </table>
-
-    <div class="questions-area">
-      ${questionRows || '<p style="color:#64748b;text-align:center;">سوالی انتخاب نشده است.</p>'}
-    </div>
-
-    <div class="sheet-footer">
-      <span>${uniName}</span>
-      <span>موفق و پیروز باشید</span>
-      <span>تعداد سوالات: ${toPersianDigits(questions.length)}</span>
+      <div class="sheet-closing">آرزوی موفقیت همه شما دانشجویان.</div>
     </div>
   </div>
-  ${answerKeyRows}
 </body>
 </html>`;
 }

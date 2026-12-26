@@ -78,7 +78,7 @@ export const EstadyarHubScreen: React.FC<EstadyarHubScreenProps> = ({
       <button
         type="button"
         onClick={() => onOpenModule('hozorban')}
-        className="group relative w-full flex-1 min-h-[146px] max-h-[230px] text-right rounded-[26px] bg-gradient-to-bl from-white via-white to-[var(--hb-soft-4)] dark:from-slate-800/95 dark:via-slate-800 dark:to-slate-900 border-[1.5px] border-white/95 dark:border-slate-700/80 ring-1 ring-[var(--hb-soft-border)] px-4 py-4 flex flex-col justify-between gap-3 overflow-hidden shadow-[0_20px_38px_-18px_rgba(6,78,67,0.28),0_8px_18px_-10px_rgba(15,23,42,0.12),inset_0_1.5px_0_rgba(255,255,255,1),inset_0_-3px_0_rgba(15,118,110,0.06)] dark:shadow-[0_18px_36px_-16px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.08)] hover:-translate-y-[1px] active:scale-[0.986] active:translate-y-0 transition-all duration-200 cursor-pointer"
+        className="group relative w-full flex-1 min-h-[146px] max-h-[230px] text-right rounded-[26px] bg-gradient-to-bl from-white via-white to-[var(--hb-soft-4)] dark:from-slate-800/95 dark:via-slate-800 dark:to-slate-900 border-[1.5px] border-white/95 dark:border-slate-700/80 ring-1 ring-[var(--hb-soft-border)] px-4 py-4 flex flex-col justify-between gap-3 overflow-hidden shadow-[0_20px_38px_-18px_rgba(15,23,42,0.22),0_8px_18px_-10px_rgba(15,23,42,0.12),inset_0_1.5px_0_rgba(255,255,255,1)] dark:shadow-[0_18px_36px_-16px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.08)] hover:-translate-y-[1px] active:scale-[0.986] active:translate-y-0 transition-all duration-200 cursor-pointer"
       >
         {/* Top specular bevel line */}
         <span
@@ -104,12 +104,14 @@ export const EstadyarHubScreen: React.FC<EstadyarHubScreenProps> = ({
 
         <div className="relative z-10 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-3 min-w-0 flex-1">
-            {/* Frameless original Hozorban logo */}
-            <img
-              src="/hozorban-logo.png"
-              alt="حضوربان"
-              className="w-[48px] h-[48px] object-contain shrink-0 group-hover:scale-[1.04] transition-transform duration-200"
-            />
+            {/* Frameless theme-tinted Hozorban logo scaled optically to match siblings */}
+            <span className="w-[48px] h-[48px] flex items-center justify-center shrink-0">
+              <span
+                role="img"
+                aria-label="حضوربان"
+                className="hozorban-themed-logo w-[38px] h-[38px] group-hover:scale-[1.04] transition-transform duration-200"
+              />
+            </span>
 
             <div className="min-w-0 flex-1">
               <h2 className="text-[18.5px] font-extrabold text-[#0F172A] dark:text-white leading-snug tracking-tight">
@@ -160,7 +162,7 @@ export const EstadyarHubScreen: React.FC<EstadyarHubScreenProps> = ({
       <button
         type="button"
         onClick={() => onOpenModule('materials')}
-        className="group relative w-full flex-1 min-h-[142px] max-h-[225px] text-right rounded-[26px] bg-gradient-to-bl from-white via-white to-[var(--hb-soft-4)] dark:from-slate-800/95 dark:via-slate-800 dark:to-slate-900 border-[1.5px] border-white/95 dark:border-slate-700/80 ring-1 ring-[var(--hb-soft-border)] px-4 py-4 flex flex-col justify-between gap-3 overflow-hidden shadow-[0_18px_34px_-18px_rgba(6,78,67,0.24),0_8px_18px_-10px_rgba(15,23,42,0.11),inset_0_1.5px_0_rgba(255,255,255,1),inset_0_-3px_0_rgba(15,118,110,0.05)] dark:shadow-[0_18px_36px_-16px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.08)] hover:-translate-y-[1px] active:scale-[0.986] active:translate-y-0 transition-all duration-200 cursor-pointer"
+        className="group relative w-full flex-1 min-h-[142px] max-h-[225px] text-right rounded-[26px] bg-gradient-to-bl from-white via-white to-[var(--hb-soft-4)] dark:from-slate-800/95 dark:via-slate-800 dark:to-slate-900 border-[1.5px] border-white/95 dark:border-slate-700/80 ring-1 ring-[var(--hb-soft-border)] px-4 py-4 flex flex-col justify-between gap-3 overflow-hidden shadow-[0_18px_34px_-18px_rgba(15,23,42,0.2),0_8px_18px_-10px_rgba(15,23,42,0.11),inset_0_1.5px_0_rgba(255,255,255,1)] dark:shadow-[0_18px_36px_-16px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.08)] hover:-translate-y-[1px] active:scale-[0.986] active:translate-y-0 transition-all duration-200 cursor-pointer"
       >
         <span
           aria-hidden="true"
@@ -179,17 +181,9 @@ export const EstadyarHubScreen: React.FC<EstadyarHubScreenProps> = ({
 
         <div className="relative z-10 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-3 min-w-0 flex-1">
-            {/* Modern frameless emerald & gold Darsban open-book emblem */}
-            <svg viewBox="0 0 48 48" className="w-[48px] h-[48px] shrink-0 drop-shadow-[0_3px_6px_rgba(11,107,83,0.16)] group-hover:scale-[1.04] transition-transform duration-200" aria-hidden="true">
+            {/* Modern frameless theme-aware & gold Darsban open-book emblem */}
+            <svg viewBox="0 0 48 48" className="w-[48px] h-[48px] shrink-0 drop-shadow-[0_3px_6px_rgba(15,23,42,0.16)] group-hover:scale-[1.04] transition-transform duration-200" aria-hidden="true">
               <defs>
-                <linearGradient id="hub-db-em" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#1B9A7A" />
-                  <stop offset="100%" stopColor="#095642" />
-                </linearGradient>
-                <linearGradient id="hub-db-em-d" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#0F785D" />
-                  <stop offset="100%" stopColor="#064233" />
-                </linearGradient>
                 <linearGradient id="hub-db-gd" x1="0%" y1="0%" x2="100%" y2="100%">
                   <stop offset="0%" stopColor="#F5E194" />
                   <stop offset="55%" stopColor="#D4AF37" />
@@ -198,9 +192,9 @@ export const EstadyarHubScreen: React.FC<EstadyarHubScreenProps> = ({
               </defs>
               {/* Layered metallic gold book base */}
               <path d="M4 33 C11 29.2 18 30 24 34.8 C30 30 37 29.2 44 33 L44 36.2 C36.5 32.5 29.5 33.4 24 38 C18.5 33.4 11.5 32.5 4 36.2 Z" fill="url(#hub-db-gd)" />
-              {/* Faceted open emerald pages */}
-              <path d="M6 15.5 C12.5 12.6 18.8 13.8 23.2 18 L23.2 33.5 C18.4 29.5 12.2 28.8 6 31.6 Z" fill="url(#hub-db-em)" />
-              <path d="M42 15.5 C35.5 12.6 29.2 13.8 24.8 18 L24.8 33.5 C29.6 29.5 35.8 28.8 42 31.6 Z" fill="url(#hub-db-em-d)" />
+              {/* Faceted open theme-colored pages */}
+              <path d="M6 15.5 C12.5 12.6 18.8 13.8 23.2 18 L23.2 33.5 C18.4 29.5 12.2 28.8 6 31.6 Z" style={{ fill: 'var(--hb-primary)' }} />
+              <path d="M42 15.5 C35.5 12.6 29.2 13.8 24.8 18 L24.8 33.5 C29.6 29.5 35.8 28.8 42 31.6 Z" style={{ fill: 'var(--hb-primary-dark)' }} />
               {/* Crisp modern text strokes */}
               <path d="M10.5 19.8 L19.5 21.4 M10.5 24 L19.5 25.5 M10.5 28 L17.5 29" stroke="#FFFFFF" strokeWidth="1.7" strokeLinecap="round" opacity="0.9" />
               <path d="M28.5 21.4 L37.5 19.8 M28.5 25.5 L37.5 24 M30.5 29 L37.5 28" stroke="#FFFFFF" strokeWidth="1.7" strokeLinecap="round" opacity="0.82" />
@@ -245,7 +239,7 @@ export const EstadyarHubScreen: React.FC<EstadyarHubScreenProps> = ({
       <button
         type="button"
         onClick={() => onOpenModule('points')}
-        className="group relative w-full flex-[1.25] min-h-[196px] max-h-[290px] text-right rounded-[26px] bg-gradient-to-bl from-white via-white to-[var(--hb-soft-4)] dark:from-slate-800/95 dark:via-slate-800 dark:to-slate-900 border-[1.5px] border-white/95 dark:border-slate-700/80 ring-1 ring-[var(--hb-soft-border)] px-4 py-4 flex flex-col justify-between gap-3 overflow-hidden shadow-[0_18px_34px_-18px_rgba(6,78,67,0.24),0_8px_18px_-10px_rgba(15,23,42,0.11),inset_0_1.5px_0_rgba(255,255,255,1),inset_0_-3px_0_rgba(15,118,110,0.05)] dark:shadow-[0_18px_36px_-16px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.08)] hover:-translate-y-[1px] active:scale-[0.986] active:translate-y-0 transition-all duration-200 cursor-pointer"
+        className="group relative w-full flex-[1.25] min-h-[196px] max-h-[290px] text-right rounded-[26px] bg-gradient-to-bl from-white via-white to-[var(--hb-soft-4)] dark:from-slate-800/95 dark:via-slate-800 dark:to-slate-900 border-[1.5px] border-white/95 dark:border-slate-700/80 ring-1 ring-[var(--hb-soft-border)] px-4 py-4 flex flex-col justify-between gap-3 overflow-hidden shadow-[0_18px_34px_-18px_rgba(15,23,42,0.2),0_8px_18px_-10px_rgba(15,23,42,0.11),inset_0_1.5px_0_rgba(255,255,255,1)] dark:shadow-[0_18px_36px_-16px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.08)] hover:-translate-y-[1px] active:scale-[0.986] active:translate-y-0 transition-all duration-200 cursor-pointer"
       >
         <span
           aria-hidden="true"
@@ -264,29 +258,21 @@ export const EstadyarHubScreen: React.FC<EstadyarHubScreenProps> = ({
 
         <div className="relative z-10 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-3 min-w-0 flex-1">
-            {/* Modern frameless emerald & gold Rotbeban crest shield + 4-point star */}
-            <svg viewBox="0 0 48 48" className="w-[48px] h-[48px] shrink-0 drop-shadow-[0_3px_6px_rgba(11,107,83,0.16)] group-hover:scale-[1.04] transition-transform duration-200" aria-hidden="true">
+            {/* Modern frameless theme-aware & gold Rotbeban crest shield + 4-point star */}
+            <svg viewBox="0 0 48 48" className="w-[48px] h-[48px] shrink-0 drop-shadow-[0_3px_6px_rgba(15,23,42,0.16)] group-hover:scale-[1.04] transition-transform duration-200" aria-hidden="true">
               <defs>
-                <linearGradient id="hub-rb-em-l" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#1B9A7A" />
-                  <stop offset="100%" stopColor="#0C6D54" />
-                </linearGradient>
-                <linearGradient id="hub-rb-em-r" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#0D6F56" />
-                  <stop offset="100%" stopColor="#064536" />
-                </linearGradient>
                 <linearGradient id="hub-rb-gd" x1="0%" y1="0%" x2="100%" y2="100%">
                   <stop offset="0%" stopColor="#F8E7A2" />
                   <stop offset="55%" stopColor="#D4AF37" />
                   <stop offset="100%" stopColor="#B1841F" />
                 </linearGradient>
               </defs>
-              {/* Faceted emerald shield core */}
-              <path d="M24 5.5 L9.5 11.4 L10.8 25.4 C12 33.4 17.8 39.2 24 42.5 Z" fill="url(#hub-rb-em-l)" />
-              <path d="M24 5.5 L38.5 11.4 L37.2 25.4 C36 33.4 30.2 39.2 24 42.5 Z" fill="url(#hub-rb-em-r)" />
+              {/* Faceted theme-colored shield core */}
+              <path d="M24 5.5 L9.5 11.4 L10.8 25.4 C12 33.4 17.8 39.2 24 42.5 Z" style={{ fill: 'var(--hb-primary)' }} />
+              <path d="M24 5.5 L38.5 11.4 L37.2 25.4 C36 33.4 30.2 39.2 24 42.5 Z" style={{ fill: 'var(--hb-primary-dark)' }} />
               {/* Crisp metallic gold rim */}
               <path d="M24 5.5 L38.5 11.4 L37.2 25.4 C36 33.4 30.2 39.2 24 42.5 C17.8 39.2 12 33.4 10.8 25.4 L9.5 11.4 Z" fill="none" stroke="url(#hub-rb-gd)" strokeWidth="2.6" strokeLinejoin="round" />
-              {/* Glowing 4-point award star matching Estadyar crest */}
+              {/* Glowing 4-point award star */}
               <path d="M24 14.5 C24.6 20.1 26.9 22.4 32.5 23 C26.9 23.6 24.6 25.9 24 31.5 C23.4 25.9 21.1 23.6 15.5 23 C21.1 22.4 23.4 20.1 24 14.5 Z" fill="url(#hub-rb-gd)" />
               <circle cx="24" cy="23" r="1.6" fill="#FFFBEB" opacity="0.9" />
             </svg>
@@ -316,14 +302,14 @@ export const EstadyarHubScreen: React.FC<EstadyarHubScreenProps> = ({
                 key={art.id}
                 className={
                   isTop
-                    ? 'flex flex-col items-center justify-center text-center py-2.5 px-1 rounded-[14px] bg-gradient-to-b from-[#ECFDF5] to-[#D1FAE5]/90 dark:from-emerald-500/25 dark:to-emerald-600/15 border-[1.5px] border-emerald-400/75 dark:border-emerald-400/50 shadow-[0_10px_20px_-8px_rgba(16,185,129,0.4),inset_0_1.5px_0_rgba(255,255,255,0.95)] dark:shadow-none -translate-y-[2px] gap-1'
+                    ? 'flex flex-col items-center justify-center text-center py-2.5 px-1 rounded-[14px] bg-gradient-to-b from-[var(--hb-soft-4)] to-[var(--hb-soft)] dark:from-[var(--hb-soft-2)] dark:to-[var(--hb-soft)] border-[1.5px] border-[var(--hb-soft-ring)] shadow-[0_10px_20px_-8px_rgba(15,23,42,0.22),inset_0_1.5px_0_rgba(255,255,255,0.95)] dark:shadow-none -translate-y-[2px] gap-1'
                     : 'flex flex-col items-center justify-center text-center py-2.5 px-1 rounded-[14px] bg-gradient-to-b from-slate-50 to-slate-100/80 dark:from-white/[0.08] dark:to-white/[0.04] border border-slate-200/85 dark:border-slate-700/80 shadow-[0_4px_10px_-6px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-none gap-1'
                 }
               >
                 <span
                   className={
                     isTop
-                      ? 'text-[16px] font-extrabold text-[var(--hb-primary-text)] dark:text-emerald-200 tabular-nums leading-none'
+                      ? 'text-[16px] font-extrabold text-[var(--hb-primary-text)] tabular-nums leading-none'
                       : 'text-[15px] font-extrabold text-[#0F172A] dark:text-slate-100 tabular-nums leading-none'
                   }
                 >
@@ -332,7 +318,7 @@ export const EstadyarHubScreen: React.FC<EstadyarHubScreenProps> = ({
                 <span
                   className={
                     isTop
-                      ? 'text-[11px] font-extrabold text-[var(--hb-primary-dark)] dark:text-emerald-100 leading-tight whitespace-nowrap'
+                      ? 'text-[11px] font-extrabold text-[var(--hb-primary-text)] leading-tight whitespace-nowrap'
                       : 'text-[11px] font-bold text-[#0F172A]/85 dark:text-slate-200 leading-tight whitespace-nowrap'
                   }
                 >

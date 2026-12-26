@@ -151,27 +151,27 @@ html[data-theme="navy"] {
 }
 
 html[data-theme="indigo"] {
-  --hb-outer-bg: #e2e4f2;
-  --hb-page-bg: #f4f5fc;
-  --hb-primary: #4338ca;
-  --hb-primary-dark: #3730a3;
-  --hb-primary-text: #312e81;
-  --hb-soft: #e0e7ff;
-  --hb-soft-2: #c7d2fe;
-  --hb-soft-3: #eceeff;
-  --hb-soft-4: #eef2ff;
-  --hb-soft-border: #d0d7f7;
-  --hb-soft-ring: #a5b4fc;
-  --hb-wave-1: #dee2fb;
-  --hb-wave-2: #cdd4fa;
-  --hb-wave-3: #dae0fa;
-  --hb-hero-bg: #262066;
-  --hb-hero-pill: rgba(38, 32, 102, 0.58);
-  --hb-hero-grad: rgba(27, 22, 78, 0.68);
-  --hb-hero-mid: rgba(67, 56, 202, 0.22);
-  --hb-lock-from: #1e1b4b;
-  --hb-lock-via: #312e81;
-  --hb-lock-to: #141236;
+  --hb-outer-bg: #dde5f0;
+  --hb-page-bg: #f2f5fa;
+  --hb-primary: #163a6b;
+  --hb-primary-dark: #0e284d;
+  --hb-primary-text: #102b52;
+  --hb-soft: #e5edf8;
+  --hb-soft-2: #cfdef3;
+  --hb-soft-3: #eef3fa;
+  --hb-soft-4: #f5f8fc;
+  --hb-soft-border: #ccd9ec;
+  --hb-soft-ring: #8faad2;
+  --hb-wave-1: #dbe5f3;
+  --hb-wave-2: #c9d8ec;
+  --hb-wave-3: #d6e2f2;
+  --hb-hero-bg: #0c2140;
+  --hb-hero-pill: rgba(12, 33, 64, 0.58);
+  --hb-hero-grad: rgba(8, 22, 46, 0.72);
+  --hb-hero-mid: rgba(22, 58, 107, 0.24);
+  --hb-lock-from: #091830;
+  --hb-lock-via: #12315c;
+  --hb-lock-to: #061022;
 }
 
 html[data-theme="plum"] {
@@ -426,6 +426,35 @@ html[data-theme="dark"] textarea::placeholder {
 html[data-theme="dark"] select option {
   background-color: #1e293b;
   color: #f1f5f9;
+}
+
+/* Theme-masked Hozorban logo: adapts cleanly to every active theme */
+.hozorban-themed-logo {
+  display: inline-block;
+  background: linear-gradient(135deg, var(--hb-primary) 0%, var(--hb-primary-dark) 100%);
+  -webkit-mask-image: url('/hozorban-logo.png');
+  mask-image: url('/hozorban-logo.png');
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+
+html[data-theme="dark"] .hozorban-themed-logo {
+  background: linear-gradient(135deg, #2dd4bf 0%, #0d9488 100%);
+}
+
+/* Color-wash overlay for hero banners so non-emerald themes show exact theme colors */
+html[data-theme]:not([data-theme="emerald"]):not([data-theme="dark"]) .hero-theme-wash {
+  background-color: var(--hb-hero-bg);
+  opacity: 0.88;
+  mix-blend-mode: color;
+}
+
+html[data-theme]:not([data-theme="emerald"]):not([data-theme="dark"]) .hero-theme-tint {
+  background: linear-gradient(135deg, var(--hb-hero-grad) 0%, var(--hb-hero-mid) 65%, transparent 100%);
 }
 
 .no-scrollbar::-webkit-scrollbar {

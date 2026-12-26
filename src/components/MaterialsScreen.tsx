@@ -8,7 +8,9 @@ import {
   Eye,
   EyeOff,
   FileText,
+  FolderDown,
   HelpCircle,
+  Loader2,
   Paperclip,
   Pencil,
   Plus,
@@ -44,14 +46,20 @@ import {
   formatFileSize,
   saveAttachmentFile,
 } from '../utils/fileDb';
+import { utf8ToBytes } from '../utils/fileSave';
+import { exportExamPaperDocx } from '../utils/examDocxExport';
+import { exportExamPaperPdf } from '../utils/pdfExport';
 import { jalaliToMillis, normalizeDigits, persianDate, toPersianDigits } from '../utils/persian';
 import { getThemeMeta } from '../utils/themes';
 import { ModalDialog } from './CommonUI';
+import { ExamDesignerTab } from './ExamDesignerTab';
 import { HeroBannerActions } from './HeroBannerActions';
 import { DateField, JalaliDatePickerDialog } from './JalaliDatePicker';
+import { type PendingExportFile, SaveLocationModal } from './SaveLocationModal';
 import {
   buildExamPaperHtml,
-  downloadHtmlDocument,
+  DEFAULT_EXAM_INSTRUCTIONS_LINES,
+  DEFAULT_EXAM_INSTRUCTIONS_TITLE,
   triggerHtmlPrint,
 } from '../utils/printTemplates';
 
@@ -130,7 +138,7 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
   const heroFilter = getThemeMeta(theme).heroFilter;
   const handoutCount = state.materials.filter((m) => m.kind === 'handout').length;
   const slidesCount = state.materials.filter((m) => m.kind === 'slides').length;
-  const [tab, setTab] = useState<'materials' | 'questions'>('materials');
+  const [tab, setTab] = useState<'materials' | 'questions' | 'designer'>('materials');
   const [search, setSearch] = useState('');
   const [courseFilter, setCourseFilter] = useState<string>(
     initialCourseId ? String(initialCourseId) : 'all',
@@ -148,10 +156,20 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
   const [examProfessor, setExamProfessor] = useState(professorName || '');
   const [examDate, setExamDate] = useState(() => persianDate(Date.now()));
   const [examDuration, setExamDuration] = useState('۹۰ دقیقه');
-  const [examAllowedItems, setExamAllowedItems] = useState('ندارد');
-  const [examIncludeKey, setExamIncludeKey] = useState(true);
-  const [examShowLines, setExamShowLines] = useState(true);
-  const [examShowPoints, setExamShowPoints] = useState(true);
+  const [examAllowedItems, setExamAllowedItems] = useState('-------');
+  const [examAttendanceBonusText, setExamAttendanceBonusText] = useState('0');
+  const [examInstructionsTitle, setExamInstructionsTitle] = useState(
+    DEFAULT_EXAM_INSTRUCTIONS_TITLE,
+  );
+  const [examInstructionsText, setExamInstructionsText] = useState(
+    DEFAULT_EXAM_INSTRUCTIONS_LINES.join('\n'),
+  );
+  const [examAutoScoringNote, setExamAutoScoringNote] = useState(true);
+  const [examShowLines, setExamShowLines] = useState(false);
+  const [examShowPoints, setExamShowPoints] = useState(false);
+  const [examPdfBusy, setExamPdfBusy] = useState(false);
+  const [examDocxBusy, setExamDocxBusy] = useState(false);
+  const [pendingExamExport, setPendingExamExport] = useState<PendingExportFile | null>(null);
 
   useEffect(() => {
     if (initialCourseId) {
@@ -207,7 +225,10 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
   // Handle Android / web back button closing inner modals first
   useEffect(() => {
     const onCloseModal = (ev: Event) => {
-      if (showDatePicker) {
+      if (pendingExamExport) {
+        ev.preventDefault();
+        setPendingExamExport(null);
+      } else if (showDatePicker) {
         ev.preventDefault();
         setShowDatePicker(false);
       } else if (pendingDelete) {
@@ -226,7 +247,7 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
     };
     window.addEventListener('hozorban-close-modal', onCloseModal);
     return () => window.removeEventListener('hozorban-close-modal', onCloseModal);
-  }, [showDatePicker, pendingDelete, showMaterialModal, showExamModal, showQuestionModal]);
+  }, [pendingExamExport, showDatePicker, pendingDelete, showMaterialModal, showExamModal, showQuestionModal]);
 
   const courseNameMap = useMemo(() => {
     const map = new Map<number, string>();
@@ -472,7 +493,7 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
           onOpenAbout={onOpenAbout}
         />
 
-        <div className="relative overflow-hidden rounded-[22px] px-4 py-3.5 min-h-[120px] bg-[#065347] text-white shadow-[0_12px_26px_rgba(6,95,82,0.24)] flex flex-col justify-between gap-3">
+        <div className="relative overflow-hidden rounded-[22px] px-4 py-3.5 min-h-[120px] bg-[var(--hb-hero-bg)] text-white shadow-[0_12px_26px_rgba(15,23,42,0.24)] flex flex-col justify-between gap-3">
           <img
             src={heroBannerBg}
             alt=""
@@ -480,6 +501,8 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
             style={heroFilter !== 'none' ? { filter: heroFilter } : undefined}
             className="absolute inset-0 w-full h-full object-cover object-right pointer-events-none select-none transition-[filter] duration-300"
           />
+          <div aria-hidden="true" className="hero-theme-wash absolute inset-0 pointer-events-none" />
+          <div aria-hidden="true" className="hero-theme-tint absolute inset-0 pointer-events-none" />
           <div
             aria-hidden="true"
             className="absolute inset-0 bg-gradient-to-l from-slate-950/60 via-slate-950/30 to-slate-950/20 pointer-events-none"
@@ -498,8 +521,8 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
               <path d="M4 33 C11 29.2 18 30 24 34.8 C30 30 37 29.2 44 33 L44 36.2 C36.5 32.5 29.5 33.4 24 38 C18.5 33.4 11.5 32.5 4 36.2 Z" fill="url(#hero-db-gd)" />
               <path d="M6 15.5 C12.5 12.6 18.8 13.8 23.2 18 L23.2 33.5 C18.4 29.5 12.2 28.8 6 31.6 Z" fill="#FFFFFF" fillOpacity="0.95" />
               <path d="M42 15.5 C35.5 12.6 29.2 13.8 24.8 18 L24.8 33.5 C29.6 29.5 35.8 28.8 42 31.6 Z" fill="#FFFFFF" fillOpacity="0.78" />
-              <path d="M10.5 19.8 L19.5 21.4 M10.5 24 L19.5 25.5" stroke="#0F766E" strokeWidth="1.9" strokeLinecap="round" opacity="0.65" />
-              <path d="M28.5 21.4 L37.5 19.8 M28.5 25.5 L37.5 24" stroke="#0F766E" strokeWidth="1.9" strokeLinecap="round" opacity="0.55" />
+              <path d="M10.5 19.8 L19.5 21.4 M10.5 24 L19.5 25.5" style={{ stroke: 'var(--hb-primary)' }} strokeWidth="1.9" strokeLinecap="round" opacity="0.65" />
+              <path d="M28.5 21.4 L37.5 19.8 M28.5 25.5 L37.5 24" style={{ stroke: 'var(--hb-primary)' }} strokeWidth="1.9" strokeLinecap="round" opacity="0.55" />
               <path d="M31.5 10 L37.2 10 L37.2 22.8 L34.35 19.9 L31.5 22.8 Z" fill="url(#hero-db-gd)" stroke="#FFFFFF" strokeWidth="0.8" strokeLinejoin="round" />
             </svg>
             <div className="flex flex-col gap-0.5 min-w-0">
@@ -512,188 +535,210 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
             </div>
           </div>
 
-          {/* Bottom glass capsule stat pills */}
-          <div className="relative z-10 flex items-center justify-end gap-1.5 flex-nowrap">
-            <div className="rounded-full bg-black/25 border border-white/25 backdrop-blur-sm px-2.5 py-1 text-[11.5px] font-bold text-white inline-flex items-center gap-1 tabular-nums whitespace-nowrap shrink-0">
-              <FileText className="w-3.5 h-3.5 text-white/90 shrink-0" strokeWidth={2} />
-              <span>{toPersianDigits(handoutCount)}</span>
-              <span className="font-medium text-white/95">جزوه</span>
+          {/* Bottom balanced 3-column summary strip */}
+          <div className="relative z-10 grid grid-cols-3 divide-x divide-x-reverse divide-white/20 pt-2.5 border-t border-white/15 tabular-nums">
+            <div className="flex items-center justify-center gap-1.5 text-white">
+              <span className="text-[16px] font-extrabold leading-none">{toPersianDigits(handoutCount)}</span>
+              <span className="text-[11.5px] font-medium text-white/85">جزوه</span>
             </div>
-            <div className="rounded-full bg-black/25 border border-white/25 backdrop-blur-sm px-2.5 py-1 text-[11.5px] font-bold text-white inline-flex items-center gap-1 tabular-nums whitespace-nowrap shrink-0">
-              <Presentation className="w-3.5 h-3.5 text-white/90 shrink-0" strokeWidth={2} />
-              <span>{toPersianDigits(slidesCount)}</span>
-              <span className="font-medium text-white/95">پاورپوینت</span>
+            <div className="flex items-center justify-center gap-1.5 text-white">
+              <span className="text-[16px] font-extrabold leading-none">{toPersianDigits(slidesCount)}</span>
+              <span className="text-[11.5px] font-medium text-white/85">پاورپوینت</span>
             </div>
-            <div className="rounded-full bg-black/25 border border-white/25 backdrop-blur-sm px-2.5 py-1 text-[11.5px] font-bold text-white inline-flex items-center gap-1 tabular-nums whitespace-nowrap shrink-0">
-              <HelpCircle className="w-3.5 h-3.5 text-white/90 shrink-0" strokeWidth={2} />
-              <span>{toPersianDigits(state.questions.length)}</span>
-              <span className="font-medium text-white/95">سوال</span>
+            <div className="flex items-center justify-center gap-1.5 text-white">
+              <span className="text-[16px] font-extrabold leading-none">{toPersianDigits(state.questions.length)}</span>
+              <span className="text-[11.5px] font-medium text-white/85">سوال</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Segmented Tabs */}
-      <div className="grid grid-cols-2 gap-1 p-1 rounded-[16px] bg-slate-200/70">
+      {/* Primary Segmented Tabs */}
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-[16px] bg-slate-200/70 dark:bg-slate-800/80">
         <button
           type="button"
           onClick={() => setTab('materials')}
-          className={`min-h-[42px] rounded-[12px] text-[13.5px] font-bold transition-all cursor-pointer tabular-nums ${
+          className={`min-h-[42px] px-1 rounded-[12px] text-[12.5px] font-bold transition-all cursor-pointer tabular-nums whitespace-nowrap ${
             tab === 'materials'
-              ? 'bg-white text-[var(--hb-primary-text)] shadow-sm'
-              : 'text-slate-600 hover:text-[#0F172A]'
+              ? 'bg-white dark:bg-slate-900 text-[var(--hb-primary-text)] shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white'
           }`}
         >
-          جزوه‌ها و فایل‌ها ({toPersianDigits(state.materials.length)})
+          جزوه‌ها ({toPersianDigits(state.materials.length)})
         </button>
         <button
           type="button"
           onClick={() => setTab('questions')}
-          className={`min-h-[42px] rounded-[12px] text-[13.5px] font-bold transition-all cursor-pointer tabular-nums ${
+          className={`min-h-[42px] px-1 rounded-[12px] text-[12.5px] font-bold transition-all cursor-pointer tabular-nums whitespace-nowrap ${
             tab === 'questions'
-              ? 'bg-white text-[var(--hb-primary-text)] shadow-sm'
-              : 'text-slate-600 hover:text-[#0F172A]'
+              ? 'bg-white dark:bg-slate-900 text-[var(--hb-primary-text)] shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white'
           }`}
         >
-          بانک سوالات ({toPersianDigits(state.questions.length)})
+          مخزن سوال ({toPersianDigits(state.questions.length)})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('designer')}
+          className={`min-h-[42px] px-1 rounded-[12px] text-[12.5px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+            tab === 'designer'
+              ? 'bg-white dark:bg-slate-900 text-[var(--hb-primary-text)] shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white'
+          }`}
+        >
+          طراحی سوال
         </button>
       </div>
 
-      {/* Search & Course Filter */}
-      <div className="flex flex-col gap-2">
-        <div className="relative">
-          <Search className="w-4.5 h-4.5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={
-              tab === 'materials'
-                ? 'جست‌وجو در عنوان، مبحث یا نام فایل...'
-                : 'جست‌وجو در متن سوال، پاسخ یا مبحث...'
-            }
-            className="w-full h-[44px] pr-10 pl-9 rounded-[14px] bg-white border border-slate-200 text-[13.5px] text-[#0F172A] focus:outline-none focus:border-[var(--hb-primary)]"
-          />
-          {search && (
-            <button
-              type="button"
-              aria-label="پاک کردن جست‌وجو"
-              onClick={() => setSearch('')}
-              className="w-8 h-8 flex items-center justify-center absolute left-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <select
-            value={courseFilter}
-            onChange={(e) => setCourseFilter(e.target.value)}
-            aria-label="فیلتر بر اساس درس"
-            className="flex-1 h-[40px] px-3 rounded-[12px] bg-white border border-slate-200 text-[13px] font-semibold text-[#0F172A] focus:outline-none focus:border-[var(--hb-primary)]"
-          >
-            <option value="all">همه درس‌ها</option>
-            <option value="general">عمومی / بدون درس</option>
-            {courses.map((c) => (
-              <option key={c.id} value={String(c.id)}>
-                {c.title}
-              </option>
-            ))}
-          </select>
-
-          {tab === 'questions' && filteredQuestions.length > 0 && (
-            <button
-              type="button"
-              onClick={() => void handleCopyQuestionBank()}
-              className="h-[40px] px-3 rounded-[12px] bg-white border border-slate-200 text-[12.5px] font-semibold text-[var(--hb-primary-text)] hover:bg-[var(--hb-soft-4)] flex items-center gap-1.5 shrink-0 cursor-pointer"
-            >
-              <Copy className="w-4 h-4" />
-              <span>کپی برگه</span>
-            </button>
-          )}
-        </div>
-
-        {/* Sub-type filter row */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          {tab === 'materials' ? (
-            <>
-              {(
-                [
-                  ['all', 'همه'],
-                  ['handout', 'جزوه'],
-                  ['slides', 'پاورپوینت'],
-                  ['reference', 'منبع کمکی'],
-                ] as const
-              ).map(([key, label]) => (
+      {/* Compact Search + Course Filter row & calm sub-type tabs (hidden in Designer tab) */}
+      {tab !== 'designer' && (
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={tab === 'materials' ? 'جست‌وجوی جزوه...' : 'جست‌وجوی سوال...'}
+                className="w-full h-[42px] pr-9 pl-8 rounded-[13px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13px] text-[#0F172A] dark:text-slate-100 focus:outline-none focus:border-[var(--hb-primary)]"
+              />
+              {search && (
                 <button
-                  key={key}
                   type="button"
-                  onClick={() => setKindFilter(key)}
-                  className={`px-3.5 h-[36px] rounded-[11px] text-[12.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                    kindFilter === key
-                      ? 'bg-[var(--hb-primary)] text-white'
-                      : 'bg-white border border-slate-200 text-slate-600 hover:text-[#0F172A]'
-                  }`}
+                  aria-label="پاک کردن جست‌وجو"
+                  onClick={() => setSearch('')}
+                  className="w-7 h-7 flex items-center justify-center absolute left-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                 >
-                  {label}
+                  <X className="w-3.5 h-3.5" />
                 </button>
+              )}
+            </div>
+
+            <select
+              value={courseFilter}
+              onChange={(e) => setCourseFilter(e.target.value)}
+              aria-label="فیلتر بر اساس درس"
+              className="h-[42px] max-w-[142px] px-2.5 rounded-[13px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[12.5px] font-semibold text-[#0F172A] dark:text-slate-100 focus:outline-none focus:border-[var(--hb-primary)] shrink-0"
+            >
+              <option value="all">همه درس‌ها</option>
+              <option value="general">عمومی</option>
+              {courses.map((c) => (
+                <option key={c.id} value={String(c.id)}>
+                  {c.title}
+                </option>
               ))}
-            </>
-          ) : (
-            <>
-              {(
-                [
-                  ['all', 'همه'],
-                  ['descriptive', 'تشریحی'],
-                  ['mcq', 'چندگزینه‌ای'],
-                  ['short', 'کوتاه‌پاسخ'],
-                  ['truefalse', 'صحیح/غلط'],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setQKindFilter(key)}
-                  className={`px-3.5 h-[36px] rounded-[11px] text-[12.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                    qKindFilter === key
-                      ? 'bg-[var(--hb-primary)] text-white'
-                      : 'bg-white border border-slate-200 text-slate-600 hover:text-[#0F172A]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </>
-          )}
+            </select>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            {/* Calm inline sub-type filter bar */}
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 flex-1">
+              {tab === 'materials' ? (
+                <>
+                  {(
+                    [
+                      ['all', 'همه'],
+                      ['handout', 'جزوه'],
+                      ['slides', 'پاورپوینت'],
+                      ['reference', 'منبع کمکی'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setKindFilter(key)}
+                      className={`px-3 h-[34px] rounded-[10px] text-[12px] whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        kindFilter === key
+                          ? 'bg-[var(--hb-soft)] text-[var(--hb-primary-text)] font-extrabold'
+                          : 'text-slate-500 dark:text-slate-400 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-[#0F172A] dark:hover:text-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </>
+              ) : (
+                <>
+                  {(
+                    [
+                      ['all', 'همه'],
+                      ['descriptive', 'تشریحی'],
+                      ['mcq', 'تستی'],
+                      ['short', 'کوتاه‌پاسخ'],
+                      ['truefalse', 'صحیح/غلط'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setQKindFilter(key)}
+                      className={`px-2.5 h-[34px] rounded-[10px] text-[12px] whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        qKindFilter === key
+                          ? 'bg-[var(--hb-soft)] text-[var(--hb-primary-text)] font-extrabold'
+                          : 'text-slate-500 dark:text-slate-400 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-[#0F172A] dark:hover:text-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
+
+            {tab === 'questions' && filteredQuestions.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void handleCopyQuestionBank()}
+                className="h-[34px] px-2.5 rounded-[10px] text-[12px] font-bold text-[var(--hb-primary-text)] hover:bg-[var(--hb-soft)] flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>کپی</span>
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Content List */}
-      {tab === 'materials' ? (
+      {tab === 'designer' ? (
+        <ExamDesignerTab
+          courses={courses}
+          activeTerm={activeTerm}
+          professorName={professorName}
+          universityName={universityName}
+          universityLogoSrc={universityLogoSrc}
+          state={state}
+          initialCourseFilter={courseFilter}
+          onChange={onChange}
+          onNotify={onNotify}
+          onGoToQuestionBank={() => setTab('questions')}
+          onOpenNewQuestion={openNewQuestion}
+        />
+      ) : tab === 'materials' ? (
         filteredMaterials.length === 0 ? (
-          <div className="rounded-[22px] bg-white border border-slate-200/80 py-10 px-6 flex flex-col items-center text-center gap-2 mt-1">
+          <div className="rounded-[22px] bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 py-10 px-6 flex flex-col items-center text-center gap-2.5 mt-1">
             <div className="w-12 h-12 rounded-[15px] bg-[var(--hb-soft)] text-[var(--hb-primary)] flex items-center justify-center">
               <FileText className="w-6 h-6" />
             </div>
-            <p className="text-[15px] font-bold text-[#0F172A] mt-1">
+            <p className="text-[15px] font-bold text-[#0F172A] dark:text-slate-100 mt-1">
               هنوز جزوه یا پاورپوینتی ثبت نشده است
             </p>
-            <p className="text-[12.5px] text-slate-500 leading-relaxed max-w-[270px]">
+            <p className="text-[12.5px] text-slate-500 dark:text-slate-400 leading-relaxed max-w-[270px]">
               فایل PDF، پاورپوینت یا لینک منابع درسی را ثبت کنید تا همیشه آفلاین در دسترس باشد.
             </p>
             <div className="flex items-center gap-2 mt-2">
               <button
                 type="button"
                 onClick={() => openNewMaterial('handout')}
-                className="h-[42px] px-4 rounded-[12px] bg-[var(--hb-primary)] text-white text-[13px] font-bold cursor-pointer"
+                className="h-[44px] px-5 rounded-[13px] bg-[var(--hb-primary)] hover:bg-[var(--hb-primary-dark)] text-white text-[13px] font-bold cursor-pointer transition"
               >
                 افزودن جزوه
               </button>
               <button
                 type="button"
                 onClick={() => openNewMaterial('slides')}
-                className="h-[42px] px-4 rounded-[12px] bg-[var(--hb-soft)] text-[var(--hb-primary-text)] text-[13px] font-bold cursor-pointer"
+                className="h-[44px] px-5 rounded-[13px] bg-[var(--hb-soft)] hover:bg-[var(--hb-soft-2)] text-[var(--hb-primary-text)] text-[13px] font-bold cursor-pointer transition"
               >
                 افزودن پاورپوینت
               </button>
@@ -795,20 +840,20 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
           </div>
         )
       ) : filteredQuestions.length === 0 ? (
-        <div className="rounded-[22px] bg-white border border-slate-200/80 py-10 px-6 flex flex-col items-center text-center gap-2 mt-1">
+        <div className="rounded-[22px] bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 py-10 px-6 flex flex-col items-center text-center gap-2.5 mt-1">
           <div className="w-12 h-12 rounded-[15px] bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 flex items-center justify-center">
             <HelpCircle className="w-6 h-6" />
           </div>
-          <p className="text-[15px] font-bold text-[#0F172A] mt-1">
+          <p className="text-[15px] font-bold text-[#0F172A] dark:text-slate-100 mt-1">
             بانک سوالات هنوز خالی است
           </p>
-          <p className="text-[12.5px] text-slate-500 leading-relaxed max-w-[270px]">
+          <p className="text-[12.5px] text-slate-500 dark:text-slate-400 leading-relaxed max-w-[270px]">
             سوالات تشریحی، چهارگزینه‌ای و کوییزهای طراحی‌شده خود را همراه با پاسخنامه کلیدی ذخیره کنید.
           </p>
           <button
             type="button"
             onClick={openNewQuestion}
-            className="h-[42px] px-5 mt-2 rounded-[12px] bg-[var(--hb-primary)] text-white text-[13px] font-bold cursor-pointer"
+            className="h-[44px] px-6 mt-2 rounded-[13px] bg-[var(--hb-primary)] hover:bg-[var(--hb-primary-dark)] text-white text-[13px] font-bold cursor-pointer transition"
           >
             افزودن اولین سوال
           </button>
@@ -992,15 +1037,20 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
         </div>
       )}
 
-      {/* Floating Add Button */}
-      <button
-        type="button"
-        onClick={() => (tab === 'materials' ? openNewMaterial('handout') : openNewQuestion())}
-        className="fixed bottom-[24px] left-1/2 -translate-x-1/2 z-20 h-[48px] px-5 rounded-[18px] bg-[var(--hb-primary)] hover:bg-[var(--hb-primary-dark)] text-white text-[13.5px] font-bold shadow-[0_8px_24px_rgba(15,23,42,0.22)] flex items-center gap-2 cursor-pointer whitespace-nowrap active:scale-[0.98] transition-transform"
-      >
-        <Plus className="w-4.5 h-4.5" strokeWidth={2.5} />
-        <span>{tab === 'materials' ? 'افزودن جزوه یا فایل' : 'افزودن سوال جدید'}</span>
-      </button>
+      {/* Floating Add Button (hidden on empty states and Designer tab so it never overlaps CTAs) */}
+      {((tab === 'materials' && filteredMaterials.length > 0) ||
+        (tab === 'questions' && filteredQuestions.length > 0)) && (
+        <div className="fixed bottom-[24px] z-20 pointer-events-none w-full max-w-[540px] left-1/2 -translate-x-1/2 px-4 flex justify-end">
+          <button
+            type="button"
+            onClick={() => (tab === 'materials' ? openNewMaterial('handout') : openNewQuestion())}
+            className="pointer-events-auto h-[48px] px-5 rounded-full bg-[var(--hb-primary)] hover:bg-[var(--hb-primary-dark)] text-white text-[13.5px] font-bold shadow-[0_8px_22px_rgba(15,23,42,0.22)] flex items-center gap-2 cursor-pointer whitespace-nowrap active:scale-[0.98] transition"
+          >
+            <Plus className="w-4.5 h-4.5" strokeWidth={2.5} />
+            <span>{tab === 'materials' ? 'افزودن فایل' : 'سوال جدید'}</span>
+          </button>
+        </div>
+      )}
 
       {/* Hidden attachment input */}
       <input
@@ -1344,7 +1394,8 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
           <>
             <button
               type="button"
-              onClick={() => {
+              disabled={examPdfBusy || examDocxBusy}
+              onClick={async () => {
                 const chosen = state.questions.filter((q) =>
                   selectedQuestionIds.includes(q.id),
                 );
@@ -1352,36 +1403,143 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
                   onNotify('حداقل یک سوال انتخاب کنید.');
                   return;
                 }
-                const html = buildExamPaperHtml(
-                  {
-                    examTitle: examTitle.trim() || 'امتحان پایان نیمسال',
-                    universityName: universityName || 'دانشگاه حضرت معصومه (س)',
-                    universityLogoSrc: universityLogoSrc || '/university-logo.png',
-                    courseName: examCourseName.trim(),
-                    major: examMajor.trim(),
-                    professorName: examProfessor.trim(),
-                    examDate: examDate.trim(),
-                    duration: examDuration.trim(),
-                    allowedItems: examAllowedItems.trim(),
-                    includeAnswerKey: examIncludeKey,
-                    showAnswerLines: examShowLines,
-                    showPoints: examShowPoints,
-                  },
-                  chosen,
+                const parsedBonus = Number.parseFloat(
+                  normalizeDigits(examAttendanceBonusText).replace(',', '.').trim(),
                 );
-                downloadHtmlDocument(
-                  html,
-                  `exam-${(examCourseName || 'sheet').replace(/\s+/g, '-')}.html`,
-                );
-                onNotify('فایل برگه امتحان رسمی دانلود شد.');
+                const bonus = Number.isFinite(parsedBonus) && parsedBonus > 0 ? parsedBonus : 0;
+                setExamPdfBusy(true);
+                try {
+                  const { filename, bytes } = await exportExamPaperPdf(
+                    {
+                      examTitle: examTitle.trim() || 'امتحان پایان نیمسال اول سال تحصیلی ۱۴۰۶–۱۴۰۵',
+                      universityName: universityName || 'دانشگاه حضرت معصومه (س)',
+                      universityLogoSrc: universityLogoSrc || '/university-logo.png',
+                      courseName: examCourseName.trim(),
+                      major: examMajor.trim(),
+                      professorName: examProfessor.trim(),
+                      examDate: examDate.trim(),
+                      duration: examDuration.trim(),
+                      allowedItems: examAllowedItems.trim() || '-------',
+                      instructionsTitle: examInstructionsTitle.trim(),
+                      instructionsLines: examInstructionsText
+                        .split('\n')
+                        .map((line) => line.trim())
+                        .filter(Boolean),
+                      attendanceBonusPoints: bonus,
+                      autoScoringNote: examAutoScoringNote,
+                      includeAnswerKey: false,
+                      showAnswerLines: examShowLines,
+                      showPoints: examShowPoints,
+                    },
+                    chosen,
+                  );
+                  setShowExamModal(false);
+                  setPendingExamExport({
+                    filename,
+                    bytes,
+                    mimeType: 'application/pdf',
+                    extension: 'pdf',
+                    description: 'فایل PDF برگه امتحان',
+                    dialogTitle: 'ذخیره یا اشتراک‌گذاری برگه امتحان (PDF)',
+                    successNote: 'فایل PDF برگه امتحان',
+                    pickerId: 'estadyar-exam-export',
+                    startIn: 'documents',
+                  });
+                } catch (err) {
+                  onNotify(
+                    err instanceof Error
+                      ? `ساخت فایل PDF ناموفق بود: ${err.message}`
+                      : 'ساخت فایل PDF ناموفق بود.',
+                  );
+                } finally {
+                  setExamPdfBusy(false);
+                }
               }}
-              className="px-3.5 py-2 rounded-xl text-[13px] font-bold bg-[var(--hb-soft-3)] text-[var(--hb-primary-text)] hover:bg-[var(--hb-soft)] cursor-pointer inline-flex items-center gap-1"
+              className="px-3.5 py-2 rounded-xl text-[13px] font-bold bg-[var(--hb-primary)] text-white hover:bg-[var(--hb-primary-dark)] cursor-pointer inline-flex items-center gap-1 disabled:opacity-65"
             >
-              <Download className="w-4 h-4" />
-              دانلود فایل
+              {examPdfBusy ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <FolderDown className="w-4 h-4" />
+              )}
+              ذخیره PDF
             </button>
             <button
               type="button"
+              disabled={examPdfBusy || examDocxBusy}
+              onClick={async () => {
+                const chosen = state.questions.filter((q) =>
+                  selectedQuestionIds.includes(q.id),
+                );
+                if (chosen.length === 0) {
+                  onNotify('حداقل یک سوال انتخاب کنید.');
+                  return;
+                }
+                const parsedBonus = Number.parseFloat(
+                  normalizeDigits(examAttendanceBonusText).replace(',', '.').trim(),
+                );
+                const bonus = Number.isFinite(parsedBonus) && parsedBonus > 0 ? parsedBonus : 0;
+                setExamDocxBusy(true);
+                try {
+                  const { filename, bytes } = await exportExamPaperDocx(
+                    {
+                      examTitle: examTitle.trim() || 'امتحان پایان نیمسال اول سال تحصیلی ۱۴۰۶–۱۴۰۵',
+                      universityName: universityName || 'دانشگاه حضرت معصومه (س)',
+                      universityLogoSrc: universityLogoSrc || '/university-logo.png',
+                      courseName: examCourseName.trim(),
+                      major: examMajor.trim(),
+                      professorName: examProfessor.trim(),
+                      examDate: examDate.trim(),
+                      duration: examDuration.trim(),
+                      allowedItems: examAllowedItems.trim() || '-------',
+                      instructionsTitle: examInstructionsTitle.trim(),
+                      instructionsLines: examInstructionsText
+                        .split('\n')
+                        .map((line) => line.trim())
+                        .filter(Boolean),
+                      attendanceBonusPoints: bonus,
+                      autoScoringNote: examAutoScoringNote,
+                      includeAnswerKey: false,
+                      showAnswerLines: examShowLines,
+                      showPoints: examShowPoints,
+                    },
+                    chosen,
+                  );
+                  setShowExamModal(false);
+                  setPendingExamExport({
+                    filename,
+                    bytes,
+                    mimeType:
+                      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                    extension: 'docx',
+                    description: 'فایل Word برگه امتحان',
+                    dialogTitle: 'ذخیره یا اشتراک‌گذاری برگه امتحان (Word)',
+                    successNote: 'فایل Word برگه امتحان',
+                    pickerId: 'estadyar-exam-export',
+                    startIn: 'documents',
+                  });
+                } catch (err) {
+                  onNotify(
+                    err instanceof Error
+                      ? `ساخت فایل Word ناموفق بود: ${err.message}`
+                      : 'ساخت فایل Word ناموفق بود.',
+                  );
+                } finally {
+                  setExamDocxBusy(false);
+                }
+              }}
+              className="px-3 py-2 rounded-xl text-[13px] font-bold bg-[var(--hb-soft-3)] text-[var(--hb-primary-text)] hover:bg-[var(--hb-soft)] cursor-pointer inline-flex items-center gap-1 disabled:opacity-65"
+            >
+              {examDocxBusy ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <FolderDown className="w-4 h-4" />
+              )}
+              ذخیره Word
+            </button>
+            <button
+              type="button"
+              disabled={examPdfBusy || examDocxBusy}
               onClick={() => {
                 const chosen = state.questions.filter((q) =>
                   selectedQuestionIds.includes(q.id),
@@ -1390,9 +1548,13 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
                   onNotify('حداقل یک سوال انتخاب کنید.');
                   return;
                 }
+                const parsedBonus = Number.parseFloat(
+                  normalizeDigits(examAttendanceBonusText).replace(',', '.').trim(),
+                );
+                const bonus = Number.isFinite(parsedBonus) && parsedBonus > 0 ? parsedBonus : 0;
                 const html = buildExamPaperHtml(
                   {
-                    examTitle: examTitle.trim() || 'امتحان پایان نیمسال',
+                    examTitle: examTitle.trim() || 'امتحان پایان نیمسال اول سال تحصیلی ۱۴۰۶–۱۴۰۵',
                     universityName: universityName || 'دانشگاه حضرت معصومه (س)',
                     universityLogoSrc: universityLogoSrc || '/university-logo.png',
                     courseName: examCourseName.trim(),
@@ -1400,8 +1562,15 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
                     professorName: examProfessor.trim(),
                     examDate: examDate.trim(),
                     duration: examDuration.trim(),
-                    allowedItems: examAllowedItems.trim(),
-                    includeAnswerKey: examIncludeKey,
+                    allowedItems: examAllowedItems.trim() || '-------',
+                    instructionsTitle: examInstructionsTitle.trim(),
+                    instructionsLines: examInstructionsText
+                      .split('\n')
+                      .map((line) => line.trim())
+                      .filter(Boolean),
+                    attendanceBonusPoints: bonus,
+                    autoScoringNote: examAutoScoringNote,
+                    includeAnswerKey: false,
                     showAnswerLines: examShowLines,
                     showPoints: examShowPoints,
                   },
@@ -1409,32 +1578,39 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
                 );
                 const ok = triggerHtmlPrint(html);
                 if (!ok) {
-                  downloadHtmlDocument(
-                    html,
-                    `exam-${(examCourseName || 'sheet').replace(/\s+/g, '-')}.html`,
-                  );
-                  onNotify('فایل برگه امتحان دانلود شد.');
+                  const cleanCourse = (examCourseName || 'sheet').trim().replace(/[:\\/*?"<>|\s]+/g, '-');
+                  setPendingExamExport({
+                    filename: `exam-${cleanCourse}-${persianDate(Date.now()).replace(/\//g, '-')}.html`,
+                    bytes: utf8ToBytes(html),
+                    mimeType: 'text/html;charset=utf-8',
+                    extension: 'html',
+                    description: 'فایل HTML برگه امتحان',
+                    dialogTitle: 'ذخیره یا اشتراک‌گذاری برگه امتحان (HTML)',
+                    successNote: 'فایل HTML برگه امتحان',
+                    pickerId: 'estadyar-exam-export',
+                    startIn: 'documents',
+                  });
                 } else {
-                  onNotify('پنجره چاپ / ذخیره PDF برگه امتحان باز شد.');
+                  onNotify('پنجره چاپ برگه امتحان باز شد.');
                 }
                 setShowExamModal(false);
               }}
-              className="px-4 py-2 rounded-xl text-[13px] font-bold bg-[var(--hb-primary)] text-white hover:bg-[var(--hb-primary-dark)] cursor-pointer inline-flex items-center gap-1"
+              className="px-3 py-2 rounded-xl text-[13px] font-bold bg-white border border-slate-200 text-[#0F172A] hover:bg-slate-50 cursor-pointer inline-flex items-center gap-1"
             >
-              <Printer className="w-4 h-4" />
-              چاپ / PDF
+              <Printer className="w-4 h-4 text-[var(--hb-primary)]" />
+              چاپ
             </button>
           </>
         }
       >
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2.5">
           <div className="rounded-xl bg-[var(--hb-soft-4)] border border-[var(--hb-soft-border)] p-2.5 flex items-center gap-3">
             <img
               src={universityLogoSrc || '/university-logo.png'}
               alt="لوگوی دانشگاه"
-              className="w-11 h-11 object-contain shrink-0"
+              className="w-10 h-10 object-contain shrink-0"
             />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-[12.5px] font-bold text-[#0F172A] truncate">
                 {universityName || 'دانشگاه حضرت معصومه (س)'}
               </p>
@@ -1448,7 +1624,7 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
             type="text"
             value={examTitle}
             onChange={(e) => setExamTitle(e.target.value)}
-            placeholder="عنوان امتحان (مثلاً: امتحان پایان نیمسال اول ۱۴۰۶–۱۴۰۵)"
+            placeholder="عنوان امتحان (مثلاً: امتحان پایان نیمسال اول سال تحصیلی ۱۴۰۶–۱۴۰۵)"
             className="w-full h-10 rounded-xl border border-slate-300 px-3 text-[13px] focus:outline-none focus:border-[var(--hb-primary)]"
           />
 
@@ -1492,12 +1668,46 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
               type="text"
               value={examAllowedItems}
               onChange={(e) => setExamAllowedItems(e.target.value)}
-              placeholder="وسایل مجاز"
+              placeholder="وسایل مجاز برای آزمون"
               className="h-10 rounded-xl border border-slate-300 px-3 text-[13px] focus:outline-none focus:border-[var(--hb-primary)]"
             />
           </div>
 
-          <div className="flex flex-col gap-2 pt-1 text-[12.5px] font-semibold text-slate-700 dark:text-slate-200">
+          <input
+            type="text"
+            inputMode="decimal"
+            value={examAttendanceBonusText}
+            onChange={(e) => setExamAttendanceBonusText(e.target.value)}
+            placeholder="نمره حضور و فعالیت کلاسی (اختیاری — مثلاً ۲)"
+            className="w-full h-10 rounded-xl border border-slate-300 px-3 text-[12.5px] tabular-nums focus:outline-none focus:border-[var(--hb-primary)]"
+          />
+
+          <input
+            type="text"
+            value={examInstructionsTitle}
+            onChange={(e) => setExamInstructionsTitle(e.target.value)}
+            placeholder="تیتر نکات قبل از پاسخ"
+            className="w-full h-9 rounded-xl border border-slate-300 px-3 text-[12px] focus:outline-none focus:border-[var(--hb-primary)]"
+          />
+
+          <textarea
+            rows={2}
+            value={examInstructionsText}
+            onChange={(e) => setExamInstructionsText(e.target.value)}
+            placeholder="نکات و تذکرات (هر مورد در یک خط)"
+            className="w-full rounded-xl border border-slate-300 p-2.5 text-[12px] leading-relaxed resize-y focus:outline-none focus:border-[var(--hb-primary)]"
+          />
+
+          <div className="flex flex-col gap-1.5 pt-0.5 text-[12px] font-semibold text-slate-700 dark:text-slate-200">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={examAutoScoringNote}
+                onChange={(e) => setExamAutoScoringNote(e.target.checked)}
+                className="w-4 h-4 accent-[var(--hb-primary)]"
+              />
+              درج خودکار خط بارم هر سوال و فعالیت کلاسی در نکات
+            </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
@@ -1505,7 +1715,7 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
                 onChange={(e) => setExamShowPoints(e.target.checked)}
                 className="w-4 h-4 accent-[var(--hb-primary)]"
               />
-              نمایش بارم هر سوال و جمع بارم
+              نمایش بارم کنار هر سوال
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -1516,18 +1726,15 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
               />
               افزودن خط پاسخ زیر سوالات تشریحی و کوتاه‌پاسخ
             </label>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={examIncludeKey}
-                onChange={(e) => setExamIncludeKey(e.target.checked)}
-                className="w-4 h-4 accent-[var(--hb-primary)]"
-              />
-              ضمیمه کردن صفحه جداگانه کلید پاسخنامه
-            </label>
           </div>
         </div>
       </ModalDialog>
+
+      <SaveLocationModal
+        file={pendingExamExport}
+        onClose={() => setPendingExamExport(null)}
+        onNotify={onNotify}
+      />
     </div>
   );
 };

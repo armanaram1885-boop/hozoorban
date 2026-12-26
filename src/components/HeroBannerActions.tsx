@@ -24,15 +24,15 @@ export const HeroBannerActions: React.FC<HeroBannerActionsProps> = ({
             type="button"
             aria-label="گزینه‌ها"
             onClick={() => setMenuOpen((prev) => !prev)}
-            className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 border border-white/20 backdrop-blur-sm text-white flex items-center justify-center cursor-pointer transition"
+            className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 border border-white/20 backdrop-blur-sm text-white flex items-center justify-center cursor-pointer transition focus-visible:outline-2 focus-visible:outline-white"
           >
-            <MoreVertical className="w-4 h-4" strokeWidth={2.2} />
+            <MoreVertical className="w-[18px] h-[18px]" strokeWidth={2.2} />
           </button>
 
           {menuOpen && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-              <div className="absolute left-0 top-10 w-52 rounded-2xl bg-white dark:bg-slate-900 text-[#0F172A] dark:text-slate-100 shadow-xl py-1.5 z-50 border border-slate-100 dark:border-slate-700 overflow-hidden">
+              <div className="absolute left-0 top-11 w-52 rounded-2xl bg-white dark:bg-slate-900 text-[#0F172A] dark:text-slate-100 shadow-xl py-1.5 z-50 border border-slate-100 dark:border-slate-700 overflow-hidden">
                 {onOpenSettings && (
                   <button
                     type="button"
@@ -73,9 +73,9 @@ export const HeroBannerActions: React.FC<HeroBannerActionsProps> = ({
           type="button"
           aria-label="بازگشت به استادیار"
           onClick={onBack}
-          className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 border border-white/20 backdrop-blur-sm text-white flex items-center justify-center cursor-pointer transition"
+          className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 border border-white/20 backdrop-blur-sm text-white flex items-center justify-center cursor-pointer transition focus-visible:outline-2 focus-visible:outline-white"
         >
-          <ArrowLeft className="w-4 h-4" strokeWidth={2.2} />
+          <ArrowLeft className="w-[18px] h-[18px]" strokeWidth={2.2} />
         </button>
       )}
     </div>

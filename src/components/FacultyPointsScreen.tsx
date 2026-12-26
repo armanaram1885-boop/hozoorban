@@ -731,7 +731,7 @@ export const FacultyPointsScreen: React.FC<FacultyPointsScreenProps> = ({
           onOpenAbout={onOpenAbout}
         />
 
-        <div className="relative overflow-hidden rounded-[22px] px-4 py-4 min-h-[112px] bg-[#065347] text-white shadow-[0_12px_26px_rgba(6,95,82,0.24)] flex flex-col justify-center">
+        <div className="relative overflow-hidden rounded-[22px] px-4 py-4 min-h-[112px] bg-[var(--hb-hero-bg)] text-white shadow-[0_12px_26px_rgba(15,23,42,0.24)] flex flex-col justify-center">
           <img
             src={heroBannerBg}
             alt=""
@@ -739,6 +739,8 @@ export const FacultyPointsScreen: React.FC<FacultyPointsScreenProps> = ({
             style={heroFilter !== 'none' ? { filter: heroFilter } : undefined}
             className="absolute inset-0 w-full h-full object-cover object-right pointer-events-none select-none transition-[filter] duration-300"
           />
+          <div aria-hidden="true" className="hero-theme-wash absolute inset-0 pointer-events-none" />
+          <div aria-hidden="true" className="hero-theme-tint absolute inset-0 pointer-events-none" />
           <div
             aria-hidden="true"
             className="absolute inset-0 bg-gradient-to-l from-slate-950/60 via-slate-950/30 to-slate-950/20 pointer-events-none"
@@ -827,7 +829,7 @@ export const FacultyPointsScreen: React.FC<FacultyPointsScreenProps> = ({
               className={`h-[44px] px-1 rounded-[12px] text-[10.5px] font-bold flex flex-col items-center justify-center gap-0.5 leading-tight cursor-pointer transition-colors tabular-nums ${
                 articleFilter === 'all'
                   ? 'bg-[var(--hb-primary)] text-white shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-600'
+                  : 'bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300'
               }`}
             >
               <span className="truncate max-w-full">همه</span>
@@ -843,7 +845,7 @@ export const FacultyPointsScreen: React.FC<FacultyPointsScreenProps> = ({
                 className={`h-[44px] px-1 rounded-[12px] text-[10.5px] font-bold flex flex-col items-center justify-center gap-0.5 leading-tight cursor-pointer transition-colors tabular-nums ${
                   articleFilter === art.id
                     ? 'bg-[var(--hb-primary)] text-white shadow-xs'
-                    : 'bg-white border border-slate-200 text-slate-600'
+                    : 'bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                 }`}
               >
                 <span className="truncate max-w-full">{art.shortLabel}</span>
@@ -959,9 +961,9 @@ export const FacultyPointsScreen: React.FC<FacultyPointsScreenProps> = ({
       {/* TAB 2: REPORTS */}
       {activeTab === 'reports' && (
         <div className="flex flex-col gap-3">
-          {/* Period filter (only when promotion date is set) */}
+          {/* Lightweight secondary period filter (distinct from primary tabs above) */}
           {promotionWindow && (
-            <div className="grid grid-cols-4 gap-1 p-1 rounded-[14px] bg-slate-200/70">
+            <div className="flex items-center justify-between gap-1 px-0.5">
               {(
                 [
                   ['current', 'جاری', summary.periodCounts.current],
@@ -974,10 +976,10 @@ export const FacultyPointsScreen: React.FC<FacultyPointsScreenProps> = ({
                   key={key}
                   type="button"
                   onClick={() => setPeriodFilter(key)}
-                  className={`min-h-[36px] rounded-[10px] text-[11.5px] font-bold cursor-pointer transition-all tabular-nums ${
+                  className={`flex-1 h-[34px] rounded-[10px] text-[12px] cursor-pointer transition-colors tabular-nums whitespace-nowrap ${
                     periodFilter === key
-                      ? 'bg-white text-[var(--hb-primary-text)] shadow-sm'
-                      : 'text-slate-600'
+                      ? 'bg-[var(--hb-soft)] text-[var(--hb-primary-text)] font-extrabold'
+                      : 'text-slate-500 dark:text-slate-400 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-[#0F172A] dark:hover:text-white'
                   }`}
                 >
                   {label} ({toPersianDigits(count)})
@@ -986,17 +988,11 @@ export const FacultyPointsScreen: React.FC<FacultyPointsScreenProps> = ({
             </div>
           )}
 
-          {/* Enhanced sculpted overall summary card */}
-          <section className="relative overflow-hidden rounded-[24px] bg-gradient-to-b from-white via-white to-[var(--hb-soft-4)]/60 dark:from-slate-800 dark:to-slate-900 border border-white dark:border-slate-700/80 ring-1 ring-[var(--hb-soft-border)] p-4 flex flex-col gap-3.5 shadow-[0_14px_30px_-16px_rgba(6,78,67,0.22),0_4px_12px_-6px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,1)] dark:shadow-none">
-            {/* Subtle emerald-gold accent line along top edge */}
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute top-0 inset-x-10 h-[2.5px] rounded-full bg-gradient-to-l from-transparent via-[var(--hb-primary)]/50 to-amber-400/55"
-            />
-
+          {/* Clean single-elevation overall summary card */}
+          <section className="rounded-[22px] bg-white dark:bg-slate-900 border border-slate-200/75 dark:border-slate-800 p-4 flex flex-col gap-3.5 shadow-[0_6px_20px_-14px_rgba(15,23,42,0.16)] dark:shadow-none">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="w-8 h-8 rounded-[10px] bg-gradient-to-br from-[#0F6E56] to-[#0C4A3A] text-white flex items-center justify-center shrink-0 shadow-xs">
+                <span className="w-8 h-8 rounded-[10px] bg-[var(--hb-soft)] text-[var(--hb-primary)] flex items-center justify-center shrink-0">
                   <BarChart2 className="w-4 h-4" />
                 </span>
                 <h3 className="text-[15px] font-extrabold text-[#0F172A] dark:text-white truncate">
@@ -1024,14 +1020,14 @@ export const FacultyPointsScreen: React.FC<FacultyPointsScreenProps> = ({
                   );
                   setShowTargetsModal(true);
                 }}
-                className="h-[30px] px-2.5 rounded-full bg-[var(--hb-soft)] hover:bg-[var(--hb-soft-2)] border border-[var(--hb-soft-border)] text-[11.5px] font-bold text-[var(--hb-primary-text)] flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                className="h-[34px] px-2.5 rounded-[10px] hover:bg-[var(--hb-soft)] text-[11.5px] font-bold text-[var(--hb-primary-text)] flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
                 <span>ذخیره پژوهشی</span>
               </button>
             </div>
 
-            {/* 4 rich color-coded article tiles */}
+            {/* 4 calm tonal article tiles (no double borders or shadows) */}
             <div className="grid grid-cols-2 gap-2.5">
               {FACULTY_ARTICLES.map((art) => {
                 const earned = summary.totals[art.id];
@@ -1042,145 +1038,128 @@ export const FacultyPointsScreen: React.FC<FacultyPointsScreenProps> = ({
 
                 const style = isCultural
                   ? {
-                      card: 'from-sky-50/90 to-white border-sky-200/80 dark:from-sky-500/15 dark:to-slate-800/80 dark:border-sky-400/30',
-                      iconBg: 'bg-sky-100 text-sky-700 dark:bg-sky-500/25 dark:text-sky-200',
+                      tile: 'bg-sky-50/75 dark:bg-sky-500/10',
+                      iconColor: 'text-sky-600 dark:text-sky-300',
                       bar: 'bg-sky-500',
-                      score: 'text-sky-800 dark:text-sky-200',
+                      score: 'text-sky-900 dark:text-sky-200',
                       Icon: Heart,
                       pct: Math.min(100, Math.round((earned / 10) * 100)),
                       denom: '/۱۰',
                     }
                   : isEducational
                   ? {
-                      card: 'from-emerald-50/95 to-white border-emerald-200/85 dark:from-emerald-500/15 dark:to-slate-800/80 dark:border-emerald-400/35',
-                      iconBg: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-200',
-                      bar: 'bg-emerald-600',
-                      score: 'text-emerald-800 dark:text-emerald-200',
+                      tile: 'bg-[var(--hb-soft-4)]',
+                      iconColor: 'text-[var(--hb-primary)]',
+                      bar: 'bg-[var(--hb-primary)]',
+                      score: 'text-[var(--hb-primary-text)]',
                       Icon: GraduationCap,
                       pct: Math.min(100, earned > 0 ? Math.max(25, Math.round((earned / 12) * 100)) : 0),
                       denom: '',
                     }
                   : isResearch
                   ? {
-                      card: 'from-violet-50/90 to-white border-violet-200/80 dark:from-violet-500/15 dark:to-slate-800/80 dark:border-violet-400/30',
-                      iconBg: 'bg-violet-100 text-violet-700 dark:bg-violet-500/25 dark:text-violet-200',
+                      tile: 'bg-violet-50/75 dark:bg-violet-500/10',
+                      iconColor: 'text-violet-600 dark:text-violet-300',
                       bar: 'bg-violet-500',
-                      score: 'text-violet-800 dark:text-violet-200',
+                      score: 'text-violet-900 dark:text-violet-200',
                       Icon: FlaskConical,
                       pct: Math.min(100, Math.round((earned / 4) * 100)),
                       denom: '/۴',
                     }
                   : {
-                      card: 'from-amber-50/90 to-white border-amber-200/85 dark:from-amber-500/15 dark:to-slate-800/80 dark:border-amber-400/35',
-                      iconBg: 'bg-amber-100 text-amber-700 dark:bg-amber-500/25 dark:text-amber-200',
+                      tile: 'bg-amber-50/75 dark:bg-amber-500/10',
+                      iconColor: 'text-amber-600 dark:text-amber-300',
                       bar: 'bg-amber-500',
-                      score: 'text-amber-800 dark:text-amber-200',
+                      score: 'text-amber-900 dark:text-amber-200',
                       Icon: Briefcase,
                       pct: Math.min(100, Math.round((earned / 1.5) * 100)),
                       denom: '/۱/۵',
                     };
 
                 const ArticleIcon = style.Icon;
-                const doubledBadge =
-                  isEducational && autoTeaching && autoTeaching.doubledCount > 0;
+                const doubledText =
+                  isEducational && autoTeaching && autoTeaching.doubledCount > 0 ? ' · ضریب ۲' : '';
 
                 return (
                   <div
                     key={art.id}
-                    className={`rounded-[17px] bg-gradient-to-br ${style.card} border p-3 flex flex-col gap-2 shadow-[0_6px_14px_-10px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none`}
+                    className={`rounded-[16px] ${style.tile} px-3 py-2.5 flex flex-col gap-2`}
                   >
-                    <div className="flex items-start justify-between gap-1.5">
+                    <div className="flex items-center justify-between gap-1.5">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className={`w-7 h-7 rounded-[9px] flex items-center justify-center shrink-0 ${style.iconBg}`}>
-                          <ArticleIcon className="w-3.5 h-3.5" strokeWidth={2.2} />
+                        <ArticleIcon className={`w-4 h-4 shrink-0 ${style.iconColor}`} strokeWidth={2.2} />
+                        <span className="text-[13px] font-extrabold text-[#0F172A] dark:text-white leading-tight truncate">
+                          {art.shortLabel}
                         </span>
-                        <div className="flex flex-col min-w-0">
-                          <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 leading-none">
-                            {art.number}
-                          </span>
-                          <span className="text-[13px] font-extrabold text-[#0F172A] dark:text-white leading-tight mt-0.5 truncate">
-                            {art.shortLabel}
-                          </span>
-                        </div>
                       </div>
-                      <span className={`text-[18px] font-extrabold tabular-nums leading-none shrink-0 ${style.score}`}>
+                      <span className={`text-[17px] font-extrabold tabular-nums leading-none shrink-0 ${style.score}`}>
                         {toPersianDigits(earned)}
                         {style.denom && (
-                          <span className="text-[10.5px] font-bold text-slate-400 mr-0.5">
+                          <span className="text-[10.5px] font-semibold text-slate-400 mr-0.5">
                             {style.denom}
                           </span>
                         )}
                       </span>
                     </div>
 
-                    {/* Subtle progress track */}
-                    <div className="w-full h-[5px] rounded-full bg-slate-200/75 dark:bg-slate-700/70 overflow-hidden">
+                    <div className="w-full h-[4px] rounded-full bg-white/80 dark:bg-slate-700/70 overflow-hidden">
                       <div
                         className={`h-full rounded-full ${style.bar} transition-all duration-300`}
                         style={{ width: `${style.pct}%` }}
                       />
                     </div>
 
-                    <div className="flex items-center justify-between gap-1 text-[10.5px] text-slate-500 dark:text-slate-300 font-semibold tabular-nums">
-                      <span className="truncate">
-                        {isCultural
-                          ? `کل ${rankDisplayLabel}`
-                          : isEducational && extraEduScore > 0
-                          ? `${toPersianDigits(extraEduScore)} واحد حضوربان`
-                          : `${toPersianDigits(summary.counts[art.id])} مورد`}
-                      </span>
-                      {doubledBadge ? (
-                        <span className="px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[9.5px] font-bold shrink-0">
-                          ضریب ۲
-                        </span>
-                      ) : isCultural ? (
-                        <span className="shrink-0">{toPersianDigits(summary.counts[art.id])} مورد</span>
-                      ) : isExecutive || isResearch ? (
-                        <span className="shrink-0 text-slate-400">سالانه</span>
-                      ) : null}
-                    </div>
+                    <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium tabular-nums truncate">
+                      {isCultural
+                        ? `کل ${rankDisplayLabel} · ${toPersianDigits(summary.counts[art.id])} مورد`
+                        : isEducational && extraEduScore > 0
+                        ? `${toPersianDigits(extraEduScore)} واحد حضوربان${doubledText}`
+                        : isExecutive || isResearch
+                        ? `سالانه · ${toPersianDigits(summary.counts[art.id])} مورد`
+                        : `${toPersianDigits(summary.counts[art.id])} مورد`}
+                    </p>
                   </div>
                 );
               })}
             </div>
 
-            {/* Total Earned Row */}
-            <div className="rounded-[16px] bg-gradient-to-l from-[#0C4A3A] via-[#0F6E56] to-[#138065] text-white px-4 py-3 flex items-center justify-between shadow-[0_10px_22px_-12px_rgba(12,74,58,0.65)] tabular-nums">
+            {/* Clean theme-aware Total Earned bar */}
+            <div className="rounded-[15px] bg-[var(--hb-primary)] text-white px-4 py-3 flex items-center justify-between tabular-nums">
               <div className="flex flex-col min-w-0">
                 <span className="text-[13.5px] font-extrabold">جمع امتیاز ثبت‌شده</span>
                 {extraEduScore > 0 && (
-                  <span className="text-[11px] text-emerald-100/90 mt-0.5">
+                  <span className="text-[11px] text-white/85 mt-0.5">
                     شامل {toPersianDigits(extraEduScore)} واحد تدریس از حضوربان
                   </span>
                 )}
               </div>
-              <span className="text-[22px] font-black text-[#F6E29C] shrink-0">
+              <span className="text-[22px] font-black text-white shrink-0">
                 {toPersianDigits(summary.totalEarned)}
               </span>
             </div>
 
-            {/* Remaining Required Points directly below total */}
-            <div className="rounded-[15px] bg-white/90 dark:bg-slate-800/80 border border-slate-200/85 dark:border-slate-700/80 px-3.5 py-2.5 flex flex-col gap-2">
+            {/* Unboxed hairline-divided remaining requirements list */}
+            <div className="pt-1 flex flex-col gap-1.5 border-t border-slate-100 dark:border-slate-800">
               {regulationChecks.allMet ? (
-                <div className="flex items-center gap-2 text-[12.5px] font-bold text-emerald-700 dark:text-emerald-300">
+                <div className="flex items-center gap-2 text-[12.5px] font-bold text-[var(--hb-primary-text)] pt-1">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>تمامی حداقل‌های آیین‌نامه در این دوره تکمیل است.</span>
                 </div>
               ) : (
                 <>
-                  <span className="text-[11.5px] font-extrabold text-amber-800 dark:text-amber-300">
-                    امتیازات باقی‌مانده تا حداقل آیین‌نامه:
+                  <span className="text-[11.5px] font-bold text-slate-500 dark:text-slate-400 pt-1">
+                    باقیمانده تا حداقل آیین‌نامه
                   </span>
-                  <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
                     {regulationChecks.remainingItems.map((item) => (
                       <div
                         key={item.key}
-                        className="flex items-center justify-between gap-2 text-[12px] py-1 border-b last:border-b-0 border-slate-100 dark:border-slate-700/60 tabular-nums"
+                        className="flex items-center justify-between gap-2 text-[12.5px] py-1.5 tabular-nums"
                       >
                         <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
                           {item.label}
                         </span>
-                        <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/20 border border-amber-200/80 dark:border-amber-400/35 text-amber-900 dark:text-amber-200 text-[11px] font-extrabold shrink-0">
+                        <span className="font-extrabold text-amber-700 dark:text-amber-300 shrink-0">
                           {toPersianDigits(item.remaining)} امتیاز
                         </span>
                       </div>
@@ -1197,7 +1176,7 @@ export const FacultyPointsScreen: React.FC<FacultyPointsScreenProps> = ({
               type="button"
               disabled={pdfBusy !== null}
               onClick={() => void handleExportPromotionFormPdf()}
-              className="w-full h-[50px] rounded-[16px] bg-gradient-to-l from-[#0C4A3A] to-[#0F6E56] hover:brightness-105 text-white text-[14px] font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-[0_10px_22px_-10px_rgba(12,74,58,0.55)] transition disabled:opacity-70"
+              className="w-full h-[50px] rounded-[16px] bg-gradient-to-l from-[var(--hb-hero-bg)] to-[var(--hb-primary)] hover:brightness-110 text-white text-[14px] font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-[0_10px_22px_-10px_rgba(15,23,42,0.42)] transition disabled:opacity-70"
             >
               {pdfBusy === 'form' ? (
                 <Loader2 className="w-4.5 h-4.5 animate-spin" />

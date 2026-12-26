@@ -117,6 +117,7 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
   const [expandedNotes, setExpandedNotes] = useState<Record<number, boolean>>({});
   const [sortAsc, setSortAsc] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'UNMARKED' | 'PRESENT' | 'LATE' | 'ABSENT'>('ALL');
   const [exceptMode, setExceptMode] = useState(false);
   const [sessionNoteDraft, setSessionNoteDraft] = useState('');
   const [editingSessionNote, setEditingSessionNote] = useState(false);
@@ -133,6 +134,7 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
   const [deleteTarget, setDeleteTarget] = useState<ClassSession | null>(null);
   const [removeStudentTarget, setRemoveStudentTarget] = useState<Student | null>(null);
   const [showSwapConfirm, setShowSwapConfirm] = useState(false);
+  const [showUnmarkedSaveModal, setShowUnmarkedSaveModal] = useState(false);
 
   const maxAbsences = typeof course.maxAbsences === 'number' ? course.maxAbsences : 3;
   const reportByStudentId = useMemo(() => {
@@ -158,11 +160,14 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
       } else if (showSwapConfirm) {
         e.preventDefault();
         setShowSwapConfirm(false);
+      } else if (showUnmarkedSaveModal) {
+        e.preventDefault();
+        setShowUnmarkedSaveModal(false);
       }
     };
     window.addEventListener('hozorban-close-modal', onCloseModal);
     return () => window.removeEventListener('hozorban-close-modal', onCloseModal);
-  }, [showEditPicker, editTarget, deleteTarget, removeStudentTarget, showSwapConfirm]);
+  }, [showEditPicker, editTarget, deleteTarget, removeStudentTarget, showSwapConfirm, showUnmarkedSaveModal]);
 
   const sessionKey = activeSession
     ? `${course.id}:${activeSession.id}:${activeSession.id === 0 ? draftSeq : ''}`
@@ -173,6 +178,8 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
     loadedSessionKeyRef.current = sessionKey;
 
     setSearchQuery('');
+    setStatusFilter('ALL');
+    setShowUnmarkedSaveModal(false);
     setExceptMode(false);
     setEditingSessionNote(false);
     setSwipeState(null);
@@ -233,25 +240,56 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
 
   const visibleStudents = useMemo(() => {
     const q = normalizePersianText(normalizeDigits(searchQuery)).toLowerCase();
-    if (!q) return sortedStudents;
     return sortedStudents.filter((s) => {
+      if (statusFilter === 'UNMARKED' && statuses[s.id]) return false;
+      if (
+        (statusFilter === 'PRESENT' || statusFilter === 'LATE' || statusFilter === 'ABSENT') &&
+        statuses[s.id] !== statusFilter
+      ) {
+        return false;
+      }
+      if (!q) return true;
       const name = normalizePersianText(s.fullName).toLowerCase();
       const num = normalizeDigits(s.studentNumber).toLowerCase();
       const phone = normalizeDigits(s.phone).toLowerCase();
       return name.includes(q) || num.includes(q) || phone.includes(q);
     });
-  }, [sortedStudents, searchQuery]);
+  }, [sortedStudents, searchQuery, statusFilter, statuses]);
 
-  const present = students.filter((s) => (statuses[s.id] ?? 'PRESENT') === 'PRESENT').length;
+  const present = students.filter((s) => statuses[s.id] === 'PRESENT').length;
   const absent = students.filter((s) => statuses[s.id] === 'ABSENT').length;
   const late = students.filter((s) => statuses[s.id] === 'LATE').length;
+  const unmarked = students.filter((s) => !statuses[s.id]).length;
   const attendancePercent =
     students.length === 0 ? 0 : Math.floor(((present + late) * 100) / students.length);
 
-  const handleSave = () => {
+  const fillRemainingUnmarked = (targetStatus: 'PRESENT' | 'ABSENT') => {
+    setStatuses((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      students.forEach((s) => {
+        if (!next[s.id]) {
+          next[s.id] = targetStatus;
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+    if (statusFilter === 'UNMARKED') setStatusFilter('ALL');
+    onChanged();
+  };
+
+  const commitSave = (fillUnmarked: 'PRESENT' | 'ABSENT' = 'PRESENT') => {
     if (!activeSession) return;
+    const finalizedStatuses: Record<number, AttendanceStatus> = { ...statuses };
+    let filledAny = false;
     const records = students.map((student) => {
-      const studentStatus: AttendanceStatus = statuses[student.id] ?? 'PRESENT';
+      const current = finalizedStatuses[student.id];
+      const studentStatus: AttendanceStatus = current ?? fillUnmarked;
+      if (!current) {
+        finalizedStatuses[student.id] = studentStatus;
+        filledAny = true;
+      }
       const sc = scores[student.id] ?? 0;
       return {
         studentId: student.id,
@@ -263,10 +301,23 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
         ...(sc !== 0 ? { score: sc } : {}),
       };
     });
+    if (filledAny) {
+      setStatuses(finalizedStatuses);
+    }
+    setShowUnmarkedSaveModal(false);
     onSaveAttendance(
       { ...activeSession, note: sessionNoteDraft.trim() },
       records,
     );
+  };
+
+  const handleSave = () => {
+    if (!activeSession) return;
+    if (unmarked > 0 && activeSession.sessionType !== 'CANCELLED') {
+      setShowUnmarkedSaveModal(true);
+      return;
+    }
+    commitSave('PRESENT');
   };
 
   const handleCardTouchStart = (id: number, e: React.TouchEvent) => {
@@ -664,14 +715,21 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                       : `${toPersianDigits(present + late)}/${toPersianDigits(students.length)} حاضر`}
                   </span>
                   <span className="text-[12.5px] text-slate-500 mt-0.5 truncate">
-                    نرخ حضور این جلسه
+                    {students.length > 0 && unmarked > 0
+                      ? `${toPersianDigits(unmarked)} نفر هنوز نامعین`
+                      : 'نرخ حضور این جلسه'}
                   </span>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center justify-end gap-1 shrink-0 max-w-[155px]">
+                {unmarked > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap tabular-nums bg-slate-100 text-slate-600 border border-slate-200/80">
+                    {toPersianDigits(unmarked)} نامعین
+                  </span>
+                )}
                 <span
-                  className={`px-2.5 py-1 rounded-full text-[12px] font-bold whitespace-nowrap tabular-nums ${
+                  className={`px-2 py-0.5 rounded-full text-[11.5px] font-bold whitespace-nowrap tabular-nums ${
                     absent > 0
                       ? 'bg-[#FFE4E6] text-[#BE123C]'
                       : 'bg-slate-100 text-slate-500'
@@ -680,7 +738,7 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                   {toPersianDigits(absent)} غایب
                 </span>
                 <span
-                  className={`px-2.5 py-1 rounded-full text-[12px] font-bold whitespace-nowrap tabular-nums ${
+                  className={`px-2 py-0.5 rounded-full text-[11.5px] font-bold whitespace-nowrap tabular-nums ${
                     late > 0
                       ? 'bg-[#FEF3C7] text-[#B45309]'
                       : 'bg-slate-100 text-slate-500'
@@ -834,36 +892,106 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
             </button>
           </div>
 
-          {/* Quick Mode Row: All Present Except + Swipe Hint */}
+          {/* Quick Mode & Compact Status Filter */}
           {students.length > 0 && !isCancelledSession && (
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const nextMode = !exceptMode;
-                  setExceptMode(nextMode);
-                  if (nextMode) {
-                    const allPresent: Record<number, AttendanceStatus> = {};
-                    students.forEach((s) => {
-                      allPresent[s.id] = statuses[s.id] ?? 'PRESENT';
-                    });
-                    setStatuses(allPresent);
-                  }
-                }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-bold transition cursor-pointer ${
-                  exceptMode
-                    ? 'bg-[#0F766E] text-white shadow-[0_3px_10px_rgba(15,118,110,0.24)]'
-                    : 'bg-[#DCF5EC] text-[#0F6A52] hover:bg-[#CCFBF1]'
-                }`}
-              >
-                <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>{exceptMode ? 'خروج از حالت سریع' : 'همه حاضر به جز...'}</span>
-              </button>
-              <span className="text-[11px] text-slate-500 truncate">
-                {exceptMode
-                  ? 'روی نام غایبین بزنید'
-                  : 'کشیدن کارت: راست=حاضر · چپ=غایب'}
-              </span>
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextMode = !exceptMode;
+                    setExceptMode(nextMode);
+                    if (nextMode && unmarked > 0) {
+                      const filled: Record<number, AttendanceStatus> = { ...statuses };
+                      students.forEach((s) => {
+                        if (!filled[s.id]) filled[s.id] = 'PRESENT';
+                      });
+                      setStatuses(filled);
+                      onChanged();
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-bold transition cursor-pointer shrink-0 ${
+                    exceptMode
+                      ? 'bg-[#0F766E] text-white shadow-[0_3px_10px_rgba(15,118,110,0.24)]'
+                      : 'bg-[#DCF5EC] text-[#0F6A52] hover:bg-[#CCFBF1]'
+                  }`}
+                >
+                  <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>{exceptMode ? 'خروج از حالت سریع' : 'همه حاضر به جز...'}</span>
+                </button>
+
+                {unmarked > 0 ? (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => fillRemainingUnmarked('ABSENT')}
+                      className="px-2.5 py-1.5 rounded-full bg-[#FFF1F2] hover:bg-[#FFE4E6] border border-[#FECDD3] text-[#BE123C] text-[11.5px] font-bold transition cursor-pointer whitespace-nowrap"
+                    >
+                      بقیه غایب
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => fillRemainingUnmarked('PRESENT')}
+                      className="px-2.5 py-1.5 rounded-full bg-[#ECFDF5] hover:bg-[#D1FAE5] border border-[#A7F3D0] text-[#047857] text-[11.5px] font-bold transition cursor-pointer whitespace-nowrap"
+                    >
+                      بقیه حاضر
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-[11px] text-slate-500 truncate">
+                    {exceptMode
+                      ? 'روی نام غایبین بزنید'
+                      : 'کشیدن کارت: راست=حاضر · چپ=غایب'}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {(
+                  [
+                    { key: 'ALL', label: 'همه', count: students.length },
+                    ...(unmarked > 0 || statusFilter === 'UNMARKED'
+                      ? [{ key: 'UNMARKED' as const, label: 'نامعین', count: unmarked }]
+                      : []),
+                    { key: 'PRESENT', label: 'حاضر', count: present },
+                    { key: 'LATE', label: 'تأخیر', count: late },
+                    { key: 'ABSENT', label: 'غایب', count: absent },
+                  ] as Array<{
+                    key: 'ALL' | 'UNMARKED' | 'PRESENT' | 'LATE' | 'ABSENT';
+                    label: string;
+                    count: number;
+                  }>
+                ).map((item) => {
+                  const active = statusFilter === item.key;
+                  const activeCls =
+                    item.key === 'PRESENT'
+                      ? 'bg-[#0F766E] text-white border-[#0F766E]'
+                      : item.key === 'ABSENT'
+                        ? 'bg-[#E11D48] text-white border-[#E11D48]'
+                        : item.key === 'LATE'
+                          ? 'bg-[#D97706] text-white border-[#D97706]'
+                          : item.key === 'UNMARKED'
+                            ? 'bg-slate-600 text-white border-slate-600'
+                            : 'bg-[#0F172A] text-white border-[#0F172A]';
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => setStatusFilter(item.key)}
+                      className={`h-[30px] px-2.5 rounded-full border text-[11.5px] font-bold inline-flex items-center gap-1 shrink-0 whitespace-nowrap tabular-nums transition cursor-pointer ${
+                        active
+                          ? activeCls
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      <span className={active ? 'opacity-90' : 'text-slate-400'}>
+                        {toPersianDigits(item.count)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -876,13 +1004,29 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
               />
             </div>
           ) : visibleStudents.length === 0 ? (
-            <div className="rounded-[20px] bg-white border border-slate-100 p-6 text-center text-[13.5px] text-slate-500">
-              دانشجویی با عبارت جستجو‌شده پیدا نشد.
+            <div className="rounded-[20px] bg-white border border-slate-100 p-6 text-center flex flex-col items-center gap-2.5">
+              <p className="text-[13.5px] text-slate-500">
+                {searchQuery.trim()
+                  ? 'دانشجویی با عبارت جستجو‌شده پیدا نشد.'
+                  : statusFilter === 'UNMARKED'
+                    ? 'همه‌ی دانشجویان این جلسه تعیین وضعیت شده‌اند.'
+                    : 'دانشجویی با این وضعیت وجود ندارد.'}
+              </p>
+              {statusFilter !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('ALL')}
+                  className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[12px] font-bold cursor-pointer transition"
+                >
+                  نمایش همه
+                </button>
+              )}
             </div>
           ) : (
             <div className="flex flex-col gap-3">
               {visibleStudents.map((student, idx) => {
-                const status: AttendanceStatus = statuses[student.id] ?? 'PRESENT';
+                const status: AttendanceStatus | undefined = statuses[student.id];
+                const isUnmarked = !status;
                 const absenceType: AbsenceType = absenceTypes[student.id] ?? 'UNEXCUSED';
                 const noteVal = notes[student.id] ?? '';
                 const scoreVal = scores[student.id] ?? 0;
@@ -901,14 +1045,18 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                     ? '#6EE7B7'
                     : status === 'ABSENT'
                       ? '#FDA4AF'
-                      : '#FCD34D';
+                      : status === 'LATE'
+                        ? '#FCD34D'
+                        : '#CBD5E1';
 
                 const numBadgeCls =
                   status === 'PRESENT'
                     ? 'bg-[#D1FAE5] text-[#065F46]'
                     : status === 'ABSENT'
                       ? 'bg-[#FFE4E6] text-[#BE123C]'
-                      : 'bg-[#FEF3C7] text-[#B45309]';
+                      : status === 'LATE'
+                        ? 'bg-[#FEF3C7] text-[#B45309]'
+                        : 'bg-slate-100 text-slate-600';
 
                 if (exceptMode) {
                   return (
@@ -917,20 +1065,24 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                       type="button"
                       onClick={() => {
                         const nextStatus: AttendanceStatus =
-                          status === 'PRESENT'
-                            ? 'ABSENT'
-                            : status === 'ABSENT'
-                              ? 'LATE'
-                              : 'PRESENT';
+                          !status
+                            ? 'PRESENT'
+                            : status === 'PRESENT'
+                              ? 'ABSENT'
+                              : status === 'ABSENT'
+                                ? 'LATE'
+                                : 'PRESENT';
                         setStatuses((prev) => ({ ...prev, [student.id]: nextStatus }));
                         onChanged();
                       }}
                       className={`w-full text-right rounded-[16px] px-3.5 py-3 border flex items-center justify-between gap-2 transition cursor-pointer ${
-                        status === 'PRESENT'
-                          ? 'bg-white border-slate-100 text-[#0F172A]'
-                          : status === 'ABSENT'
-                            ? 'bg-[#FFF1F2] border-[#FDA4AF] text-[#BE123C]'
-                            : 'bg-[#FFFBEB] border-[#FCD34D] text-[#B45309]'
+                        isUnmarked
+                          ? 'bg-white border-dashed border-slate-300 text-slate-700'
+                          : status === 'PRESENT'
+                            ? 'bg-white border-slate-100 text-[#0F172A]'
+                            : status === 'ABSENT'
+                              ? 'bg-[#FFF1F2] border-[#FDA4AF] text-[#BE123C]'
+                              : 'bg-[#FFFBEB] border-[#FCD34D] text-[#B45309]'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -943,14 +1095,22 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                       </div>
                       <span
                         className={`px-3 py-1 rounded-full text-[12px] font-extrabold shrink-0 ${
-                          status === 'PRESENT'
-                            ? 'bg-[#DCF5EC] text-[#0F6A52]'
-                            : status === 'ABSENT'
-                              ? 'bg-[#E11D48] text-white'
-                              : 'bg-[#D97706] text-white'
+                          isUnmarked
+                            ? 'bg-slate-100 text-slate-500'
+                            : status === 'PRESENT'
+                              ? 'bg-[#DCF5EC] text-[#0F6A52]'
+                              : status === 'ABSENT'
+                                ? 'bg-[#E11D48] text-white'
+                                : 'bg-[#D97706] text-white'
                         }`}
                       >
-                        {status === 'PRESENT' ? 'حاضر' : status === 'ABSENT' ? 'غایب' : 'تأخیر'}
+                        {isUnmarked
+                          ? 'نامعین'
+                          : status === 'PRESENT'
+                            ? 'حاضر'
+                            : status === 'ABSENT'
+                              ? 'غایب'
+                              : 'تأخیر'}
                       </span>
                     </button>
                   );
@@ -1006,9 +1166,16 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
                             <p className="font-bold text-[15.5px] text-[#0F172A] leading-snug">
                               {student.fullName}
                             </p>
-                            <p className="text-[12.5px] text-slate-500 mt-0.5 tabular-nums">
-                              {toPersianDigits(student.studentNumber)}
-                            </p>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              <span className="text-[12.5px] text-slate-500 tabular-nums">
+                                {toPersianDigits(student.studentNumber)}
+                              </span>
+                              {isUnmarked && (
+                                <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold leading-none">
+                                  نامعین
+                                </span>
+                              )}
+                            </div>
                             {(isBanned || atLimit || totalScoreSoFar !== 0) && (
                               <div className="flex flex-wrap items-center gap-1.5 mt-1">
                                 {isBanned && (
@@ -1497,6 +1664,42 @@ export const CourseAttendanceScreen: React.FC<CourseAttendanceScreenProps> = ({
       >
         <p className="text-slate-700 leading-relaxed">
           ترتیب نمایش نام همه‌ی دانشجویان این کلاس (مثلاً «علی رضایی» به «رضایی علی») جابجا شود؟
+        </p>
+      </ModalDialog>
+
+      {/* Unmarked Students Save Prompt */}
+      <ModalDialog
+        open={showUnmarkedSaveModal}
+        onClose={() => setShowUnmarkedSaveModal(false)}
+        title="تعیین تکلیف دانشجویان نامعین"
+        actions={
+          <div className="w-full flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowUnmarkedSaveModal(false)}
+              className="px-3.5 py-2 rounded-xl text-[13px] font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
+              برگشت
+            </button>
+            <button
+              type="button"
+              onClick={() => commitSave('PRESENT')}
+              className="px-3.5 py-2 rounded-xl text-[13px] font-bold bg-[#ECFDF5] hover:bg-[#D1FAE5] text-[#047857] cursor-pointer"
+            >
+              ثبت بقیه حاضر
+            </button>
+            <button
+              type="button"
+              onClick={() => commitSave('ABSENT')}
+              className="px-3.5 py-2 rounded-xl text-[13px] font-bold bg-[#E11D48] hover:bg-[#BE123C] text-white cursor-pointer"
+            >
+              ثبت بقیه غایب
+            </button>
+          </div>
+        }
+      >
+        <p className="text-slate-700 leading-relaxed text-[13.5px]">
+          {toPersianDigits(unmarked)} دانشجو هنوز نامعین هستند. قبل از ثبت نهایی، وضعیت آن‌ها چگونه ذخیره شود؟
         </p>
       </ModalDialog>
     </div>

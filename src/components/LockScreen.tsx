@@ -97,11 +97,11 @@ export const LockScreen: React.FC<LockScreenProps> = ({
           <img
             src="/hozorban-logo.png"
             alt="حضوربان"
-            className="w-12 h-12 object-contain brightness-0 invert"
+            className="w-10 h-10 object-contain brightness-0 invert"
           />
         </div>
         <h1 className="text-[24px] font-extrabold tracking-tight">حضوربان</h1>
-        <p className="text-[13.5px] text-emerald-100/90 flex items-center gap-1.5">
+        <p className="text-[13.5px] text-white/85 flex items-center gap-1.5">
           <Lock className="w-3.5 h-3.5" />
           <span>برای ورود، رمز ۴ رقمی را وارد کنید</span>
         </p>
@@ -146,7 +146,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({
             disabled={checking}
             onClick={() => void tryBiometric()}
             aria-label="باز کردن با اثر انگشت"
-            className="h-[64px] rounded-full bg-emerald-400/20 hover:bg-emerald-400/30 active:scale-95 border border-emerald-200/35 text-emerald-100 transition flex items-center justify-center cursor-pointer"
+            className="h-[64px] rounded-full bg-white/18 hover:bg-white/26 active:scale-95 border border-white/35 text-white transition flex items-center justify-center cursor-pointer"
           >
             <Fingerprint className="w-7 h-7" strokeWidth={1.9} />
           </button>

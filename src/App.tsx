@@ -1082,7 +1082,7 @@ export function App() {
         <header
           className={
             module === 'hub'
-              ? 'sticky top-0 z-40 min-h-[86px] px-4 py-3 rounded-b-[28px] bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-b border-[var(--hb-soft-border)] shadow-[0_14px_30px_-14px_rgba(6,78,67,0.22),inset_0_1px_0_rgba(255,255,255,1)] flex items-center justify-between gap-2.5 text-[#0F172A] shrink-0'
+              ? 'sticky top-0 z-40 min-h-[86px] px-4 py-3 rounded-b-[28px] bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-b border-[var(--hb-soft-border)] shadow-[0_14px_30px_-14px_rgba(15,23,42,0.18),inset_0_1px_0_rgba(255,255,255,1)] flex items-center justify-between gap-2.5 text-[#0F172A] shrink-0'
               : 'sticky top-0 z-40 min-h-[62px] px-3.5 py-1.5 bg-[var(--hb-page-bg)]/95 backdrop-blur-xl border-b border-[var(--hb-soft-border)]/80 shadow-[0_4px_16px_-12px_rgba(15,23,42,0.16)] flex items-center justify-between gap-2 text-[#0F172A] shrink-0'
           }
         >
@@ -1094,12 +1094,12 @@ export function App() {
                 className="pointer-events-none absolute bottom-0 inset-x-10 h-[2.5px] rounded-full bg-gradient-to-l from-transparent via-[var(--hb-primary)]/45 to-transparent"
               />
               <div className="flex items-center gap-3 min-w-0 flex-1 select-none">
-                {/* Transparent emerald & gold Estadyar crest (no background box) */}
+                {/* Transparent navy & gold Estadyar crest (no background box) */}
                 <img
                   src="/estadyar-logo.png"
                   alt="استادیار"
                   referrerPolicy="no-referrer"
-                  className="w-[54px] h-[54px] object-contain shrink-0 drop-shadow-[0_3px_8px_rgba(11,107,83,0.18)]"
+                  className="w-[58px] h-[58px] object-contain shrink-0 drop-shadow-[0_3px_8px_rgba(15,23,42,0.2)]"
                 />
 
                 <div className="min-w-0 flex flex-col justify-center">
@@ -1291,10 +1291,10 @@ export function App() {
             <>
               <div className="flex items-center gap-1 min-w-[40px]">
                 {page === 'students' || page === 'reports' ? (
-                  <img
-                    src="/hozorban-logo.png"
-                    alt="حضوربان"
-                    className="w-9 h-9 object-contain shrink-0"
+                  <span
+                    role="img"
+                    aria-label="حضوربان"
+                    className="hozorban-themed-logo w-8 h-8 shrink-0"
                   />
                 ) : page === 'student-detail' && detailStudent ? (
                   <>
@@ -1713,8 +1713,8 @@ export function App() {
 
         {/* Floating Rounded Bottom NavigationBar (only inside Hozorban module) */}
         {module === 'hozorban' && (
-          <div className="sticky bottom-0 z-30 px-2.5 pb-2 pt-1 bg-transparent shrink-0 pointer-events-none">
-            <nav className="pointer-events-auto h-[68px] px-2 bg-white/95 backdrop-blur rounded-[24px] border border-white shadow-[0_2px_20px_rgba(15,23,42,0.08)] flex items-center justify-around">
+          <div className="sticky bottom-0 z-30 px-3 pb-2.5 pt-1 bg-transparent shrink-0 pointer-events-none">
+            <nav className="pointer-events-auto h-[64px] px-2 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-[22px] border border-slate-200/70 dark:border-slate-800 shadow-[0_6px_24px_rgba(15,23,42,0.08)] flex items-center justify-around gap-1">
               <button
                 type="button"
                 onClick={() =>
@@ -1726,27 +1726,24 @@ export function App() {
                     setActiveSessionId(null);
                   })
                 }
-                className="relative flex-1 flex items-center justify-center h-full cursor-pointer"
+                className="flex-1 flex items-center justify-center h-full cursor-pointer"
               >
                 <div
-                  className={`flex flex-col items-center justify-center gap-0.5 px-5 py-1.5 rounded-[18px] transition-colors ${
+                  className={`flex flex-col items-center justify-center gap-0.5 px-5 py-1.5 rounded-[15px] transition-colors ${
                     page === 'home' || page === 'course'
-                      ? 'bg-[#DCF5EC] text-[#0F6A52]'
-                      : 'text-[#334155]'
+                      ? 'bg-[var(--hb-soft)] text-[var(--hb-primary-text)]'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white'
                   }`}
                 >
                   <Home className="w-5 h-5" strokeWidth={page === 'home' || page === 'course' ? 2.4 : 2} />
                   <span
-                    className={`text-[12px] leading-tight ${
-                      page === 'home' || page === 'course' ? 'font-extrabold' : 'font-semibold text-slate-600'
+                    className={`text-[11.5px] leading-tight ${
+                      page === 'home' || page === 'course' ? 'font-extrabold' : 'font-semibold'
                     }`}
                   >
                     کلاس‌ها
                   </span>
                 </div>
-                {(page === 'home' || page === 'course') && (
-                  <span className="absolute bottom-0 w-12 h-[3px] rounded-full bg-[#0F766E]" />
-                )}
               </button>
 
               <button
@@ -1764,25 +1761,24 @@ export function App() {
                     setPage('reports');
                   })
                 }
-                className="relative flex-1 flex items-center justify-center h-full cursor-pointer"
+                className="flex-1 flex items-center justify-center h-full cursor-pointer"
               >
                 <div
-                  className={`flex flex-col items-center justify-center gap-0.5 px-5 py-1.5 rounded-[18px] transition-colors ${
-                    page === 'reports' ? 'bg-[#DCF5EC] text-[#0F6A52]' : 'text-[#334155]'
+                  className={`flex flex-col items-center justify-center gap-0.5 px-5 py-1.5 rounded-[15px] transition-colors ${
+                    page === 'reports'
+                      ? 'bg-[var(--hb-soft)] text-[var(--hb-primary-text)]'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white'
                   }`}
                 >
                   <BarChart2 className="w-5 h-5" strokeWidth={page === 'reports' ? 2.4 : 2} />
                   <span
-                    className={`text-[12px] leading-tight ${
-                      page === 'reports' ? 'font-extrabold' : 'font-semibold text-slate-600'
+                    className={`text-[11.5px] leading-tight ${
+                      page === 'reports' ? 'font-extrabold' : 'font-semibold'
                     }`}
                   >
                     گزارش‌ها
                   </span>
                 </div>
-                {page === 'reports' && (
-                  <span className="absolute bottom-0 w-12 h-[3px] rounded-full bg-[#0F766E]" />
-                )}
               </button>
 
               <button
@@ -1801,13 +1797,13 @@ export function App() {
                     setPage('students');
                   })
                 }
-                className="relative flex-1 flex items-center justify-center h-full cursor-pointer"
+                className="flex-1 flex items-center justify-center h-full cursor-pointer"
               >
                 <div
-                  className={`flex flex-col items-center justify-center gap-0.5 px-5 py-1.5 rounded-[18px] transition-colors ${
+                  className={`flex flex-col items-center justify-center gap-0.5 px-5 py-1.5 rounded-[15px] transition-colors ${
                     page === 'students' || page === 'student-detail'
-                      ? 'bg-[#DCF5EC] text-[#0F6A52]'
-                      : 'text-[#334155]'
+                      ? 'bg-[var(--hb-soft)] text-[var(--hb-primary-text)]'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white'
                   }`}
                 >
                   <Users
@@ -1815,18 +1811,13 @@ export function App() {
                     strokeWidth={page === 'students' || page === 'student-detail' ? 2.4 : 2}
                   />
                   <span
-                    className={`text-[12px] leading-tight ${
-                      page === 'students' || page === 'student-detail'
-                        ? 'font-extrabold'
-                        : 'font-semibold text-slate-600'
+                    className={`text-[11.5px] leading-tight ${
+                      page === 'students' || page === 'student-detail' ? 'font-extrabold' : 'font-semibold'
                     }`}
                   >
                     دانشجویان
                   </span>
                 </div>
-                {(page === 'students' || page === 'student-detail') && (
-                  <span className="absolute bottom-0 w-12 h-[3px] rounded-full bg-[#0F766E]" />
-                )}
               </button>
             </nav>
           </div>
@@ -3015,7 +3006,7 @@ export function App() {
             <div className="rounded-2xl bg-[#F5F6F8] p-3.5 border border-gray-200/70 flex items-start gap-3">
               <img src="/estadyar-logo.png" alt="استادیار" className="w-12 h-12 object-contain shrink-0" />
               <div className="min-w-0">
-                <p className="font-bold text-[15px] text-[#0C4A3A] mb-1">
+                <p className="font-bold text-[15px] text-[var(--hb-primary-text)] mb-1">
                   استادیار — همراه هوشمند استاد
                 </p>
                 <p className="text-[13px] text-gray-700">
