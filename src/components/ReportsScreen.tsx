@@ -236,6 +236,10 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
       maxAbsences > 0 ? reports.filter((r) => r.unexcusedCount > maxAbsences) : [];
     const borderlineStudents =
       maxAbsences > 0 ? reports.filter((r) => r.unexcusedCount === maxAbsences) : [];
+    const perfectAttendanceStudents = studentsWithRecords
+      .filter((s) => s.report.absentCount === 0)
+      .map((s) => s.report)
+      .sort((a, b) => a.fullName.localeCompare(b.fullName, 'fa'));
     const topScored = [...reports]
       .filter((r) => r.totalScore !== 0)
       .sort((a, b) => b.totalScore - a.totalScore)
@@ -249,6 +253,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
       avgStudentRate,
       highest,
       lowest,
+      perfectAttendanceStudents,
       bannedStudents,
       borderlineStudents,
       topScored,
@@ -686,25 +691,6 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
               {formatPercent(metrics.overallRate)}٪
             </span>
           </div>
-
-          <div className="rounded-[14px] bg-[#F5F6F8] px-3.5 py-3 flex items-center justify-between gap-2">
-            <span className="text-[13.5px] text-gray-600">
-              میانگین درصد حضور دانشجویان (همه جلسات)
-            </span>
-            <span className="text-[14.5px] font-bold text-[#1D2228]">
-              {formatPercent(metrics.avgStudentRate)}٪
-            </span>
-          </div>
-
-          <div className="rounded-[14px] bg-[#F5F6F8] px-3.5 py-3 flex items-center justify-between gap-2">
-            <span className="text-[13.5px] text-gray-600">نسبت حضورها به کل رکوردها</span>
-            <div className="flex flex-col items-end">
-              <span className="text-[14.5px] font-bold text-[#1D2228]">
-                {formatPercent(metrics.overallRate)}٪
-              </span>
-              <span className="text-[11px] font-semibold text-[#1E7E52]">موفق</span>
-            </div>
-          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
@@ -768,14 +754,65 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
           />
         </div>
 
+        {/* Emerald List: students with 100% attendance */}
+        <div className="rounded-[16px] bg-[#ECFDF5] border border-[#A7F3D0] p-3.5 flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2 text-[#065F46] font-bold text-[13.5px]">
+            <div className="flex items-center gap-2 min-w-0">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>دانشجویان با حضور صددرصدی:</span>
+            </div>
+            {metrics.perfectAttendanceStudents.length > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-[#D1FAE5] text-[#065F46] text-[11px] font-bold tabular-nums shrink-0">
+                {toPersianDigits(metrics.perfectAttendanceStudents.length)} نفر
+              </span>
+            )}
+          </div>
+
+          {metrics.totalRecords === 0 ? (
+            <p className="text-[12.5px] text-[#065F46]/75">
+              هنوز رکورد حضور و غیابی برای این کلاس ثبت نشده است.
+            </p>
+          ) : metrics.perfectAttendanceStudents.length === 0 ? (
+            <p className="text-[12.5px] text-[#065F46]/75">
+              در حال حاضر دانشجویی با حضور صددرصدی ثبت نشده است.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              {metrics.perfectAttendanceStudents.map((r) => (
+                <div
+                  key={r.studentId}
+                  className="rounded-xl bg-white px-3 py-2 flex items-center justify-between gap-2 border border-[#A7F3D0]"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <User className="w-4 h-4 text-[#059669] shrink-0" />
+                    <span className="font-semibold text-[13px] text-[#065F46] truncate">
+                      {r.fullName} ({toPersianDigits(r.studentNumber)})
+                    </span>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#059669] text-white text-[11.5px] font-bold tabular-nums shrink-0">
+                    {r.lateCount > 0 ? `۱۰۰٪ (${toPersianDigits(r.lateCount)} تأخیر)` : '۱۰۰٪'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         {/* Red Alert: barred from exam (> maxAbsences unexcused absences) */}
         {maxAbsences > 0 && (
           <div className="rounded-[16px] bg-[#FFF1F2] border border-[#FECDD3] p-3.5 flex flex-col gap-2">
-            <div className="flex items-center gap-2 text-[#BE123C] font-bold text-[13.5px]">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>
-                محروم از امتحان (بیش از {toPersianDigits(maxAbsences)} جلسه غیبت غیرموجه):
-              </span>
+            <div className="flex items-center justify-between gap-2 text-[#BE123C] font-bold text-[13.5px]">
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>
+                  محروم از امتحان (بیش از {toPersianDigits(maxAbsences)} جلسه غیبت غیرموجه):
+                </span>
+              </div>
+              {metrics.bannedStudents.length > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-[#FFE4E6] text-[#BE123C] text-[11px] font-bold tabular-nums shrink-0">
+                  {toPersianDigits(metrics.bannedStudents.length)} نفر
+                </span>
+              )}
             </div>
 
             {metrics.bannedStudents.length === 0 ? (

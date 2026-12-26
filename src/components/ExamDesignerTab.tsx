@@ -23,6 +23,8 @@ import {
   type DrawnExamQuestion,
   type ExamScoringMode,
   distributeEqualPoints,
+  normalizeTopicKey,
+  pickHybridExamQuestions,
   pickRandomExamQuestions,
   pickReplacementQuestion,
 } from '../data/materialsStore';
@@ -44,6 +46,7 @@ interface ExamDesignerTabProps {
   courses: Course[];
   activeTerm?: string;
   professorName?: string;
+  department?: string;
   universityName?: string;
   universityLogoSrc?: string;
   state: MaterialsState;
@@ -127,6 +130,7 @@ export const ExamDesignerTab: React.FC<ExamDesignerTabProps> = ({
   courses,
   activeTerm,
   professorName,
+  department,
   universityName,
   universityLogoSrc,
   state,
@@ -142,13 +146,19 @@ export const ExamDesignerTab: React.FC<ExamDesignerTabProps> = ({
 
   // Random selection configuration
   const [courseFilter, setCourseFilter] = useState<string>(initialCourseFilter || 'all');
+  const [examStructure, setExamStructure] = useState<'descriptive' | 'hybrid' | 'custom'>('descriptive');
   const [kindFilter, setKindFilter] = useState<'all' | QuestionKind>('all');
   const [difficultyFilter, setDifficultyFilter] = useState<'all' | QuestionDifficulty>('all');
+  const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const [questionCountText, setQuestionCountText] = useState<string>('5');
+  const [descriptiveCountText, setDescriptiveCountText] = useState<string>('3');
+  const [mcqCountText, setMcqCountText] = useState<string>('5');
   const [scoringMode, setScoringMode] = useState<ExamScoringMode>('equal');
   const [totalPointsText, setTotalPointsText] = useState<string>('20');
   const [attendanceBonusText, setAttendanceBonusText] = useState<string>('0');
   const [perQuestionPointsText, setPerQuestionPointsText] = useState<string>('2');
+  const [descriptivePointsText, setDescriptivePointsText] = useState<string>('3');
+  const [mcqPointsText, setMcqPointsText] = useState<string>('1');
 
   // Exam paper metadata (matches official university PDF form)
   const [examTitle, setExamTitle] = useState(
@@ -156,8 +166,14 @@ export const ExamDesignerTab: React.FC<ExamDesignerTabProps> = ({
       ? `امتحان پایان ${activeTerm}`
       : 'امتحان پایان نیمسال اول سال تحصیلی ۱۴۰۶–۱۴۰۵',
   );
-  const [examCourseName, setExamCourseName] = useState('');
-  const [examMajor, setExamMajor] = useState('');
+  const [examCourseName, setExamCourseName] = useState(() => {
+    if (initialCourseFilter && initialCourseFilter !== 'all' && initialCourseFilter !== 'general') {
+      return courses.find((c) => String(c.id) === initialCourseFilter)?.title ?? '';
+    }
+    if (courses.length === 1) return courses[0].title;
+    return '';
+  });
+  const [examMajor, setExamMajor] = useState('عمومی معارف اسلامی');
   const [examProfessor, setExamProfessor] = useState(professorName || '');
   const [examDate, setExamDate] = useState(() => persianDate(Date.now()));
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -232,7 +248,7 @@ export const ExamDesignerTab: React.FC<ExamDesignerTabProps> = ({
     return { counts, general };
   }, [state.questions]);
 
-  const matchingPool = useMemo(() => {
+  const basePool = useMemo(() => {
     return state.questions.filter((q) => {
       if (courseFilter === 'general' && q.courseId) return false;
       if (
@@ -242,26 +258,104 @@ export const ExamDesignerTab: React.FC<ExamDesignerTabProps> = ({
       ) {
         return false;
       }
-      if (kindFilter !== 'all' && q.kind !== kindFilter) return false;
+      if (examStructure === 'descriptive' && q.kind !== 'descriptive') return false;
+      if (examStructure === 'hybrid' && q.kind !== 'descriptive' && q.kind !== 'mcq') return false;
+      if (examStructure === 'custom' && kindFilter !== 'all' && q.kind !== kindFilter) return false;
       if (difficultyFilter !== 'all' && q.difficulty !== difficultyFilter) return false;
       return true;
     });
-  }, [state.questions, courseFilter, kindFilter, difficultyFilter]);
+  }, [state.questions, courseFilter, examStructure, kindFilter, difficultyFilter]);
+
+  const availableTopics = useMemo(() => {
+    const map = new Map<string, { key: string; label: string; count: number }>();
+    for (const q of basePool) {
+      const raw = q.topic?.trim();
+      const key = normalizeTopicKey(raw);
+      if (!key || !raw) continue;
+      const existing = map.get(key);
+      if (existing) existing.count += 1;
+      else map.set(key, { key, label: raw, count: 1 });
+    }
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label, 'fa'));
+  }, [basePool]);
+
+  useEffect(() => {
+    if (selectedTopics.length === 0) return;
+    const validKeys = new Set(availableTopics.map((t) => t.key));
+    const pruned = selectedTopics.filter((k) => validKeys.has(k));
+    if (pruned.length !== selectedTopics.length) {
+      setSelectedTopics(pruned);
+    }
+  }, [availableTopics, selectedTopics]);
+
+  const matchingPool = useMemo(() => {
+    if (selectedTopics.length === 0) return basePool;
+    const chosen = new Set(selectedTopics);
+    return basePool.filter((q) => chosen.has(normalizeTopicKey(q.topic)));
+  }, [basePool, selectedTopics]);
+
+  const descriptivePool = useMemo(
+    () => matchingPool.filter((q) => q.kind === 'descriptive'),
+    [matchingPool],
+  );
+  const mcqPool = useMemo(
+    () => matchingPool.filter((q) => q.kind === 'mcq'),
+    [matchingPool],
+  );
+
+  const drawnTopicSummary = useMemo(() => {
+    const map = new Map<string, { label: string; count: number }>();
+    for (const row of drawn) {
+      const raw = row.question.topic?.trim();
+      const key = normalizeTopicKey(raw);
+      if (!key || !raw) continue;
+      const existing = map.get(key);
+      if (existing) existing.count += 1;
+      else map.set(key, { label: raw, count: 1 });
+    }
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label, 'fa'));
+  }, [drawn]);
+
+  const drawnKindCounts = useMemo(() => {
+    let desc = 0;
+    let mcq = 0;
+    for (const row of drawn) {
+      if (row.question.kind === 'descriptive') desc += 1;
+      else if (row.question.kind === 'mcq') mcq += 1;
+    }
+    return { desc, mcq };
+  }, [drawn]);
 
   const requestedCount = parsePositiveInt(questionCountText, 0);
+  const requestedDescCount = parsePositiveInt(descriptiveCountText, 0);
+  const requestedMcqCount = parsePositiveInt(mcqCountText, 0);
   const targetTotalPoints = parsePositiveFloat(totalPointsText, 20);
   const attendanceBonusPoints = parsePositiveFloat(attendanceBonusText, 0);
   const targetQuestionsTotal = Math.max(0, Math.round((targetTotalPoints - attendanceBonusPoints) * 100) / 100);
   const perQuestionPoints = parsePositiveFloat(perQuestionPointsText, 2);
+  const descriptivePoints = parsePositiveFloat(descriptivePointsText, 3);
+  const mcqPoints = parsePositiveFloat(mcqPointsText, 1);
 
-  const effectivePreviewCount = Math.min(requestedCount, matchingPool.length);
+  const effectiveDescPreview = Math.min(requestedDescCount, descriptivePool.length);
+  const effectiveMcqPreview = Math.min(requestedMcqCount, mcqPool.length);
+  const effectivePreviewCount =
+    examStructure === 'hybrid'
+      ? effectiveDescPreview + effectiveMcqPreview
+      : Math.min(requestedCount, matchingPool.length);
   const equalPerQuestionHint =
     effectivePreviewCount > 0 && targetQuestionsTotal > 0
       ? Math.round((targetQuestionsTotal / effectivePreviewCount) * 100) / 100
       : 0;
   const computedTotalFromPerQuestion =
     effectivePreviewCount > 0
-      ? Math.round((effectivePreviewCount * perQuestionPoints + attendanceBonusPoints) * 100) / 100
+      ? examStructure === 'hybrid'
+        ? Math.round(
+            (effectiveDescPreview * descriptivePoints +
+              effectiveMcqPreview * mcqPoints +
+              attendanceBonusPoints) *
+              100,
+          ) / 100
+        : Math.round((effectivePreviewCount * perQuestionPoints + attendanceBonusPoints) * 100) / 100
       : 0;
 
   const drawnTotalPoints = useMemo(() => {
@@ -270,12 +364,20 @@ export const ExamDesignerTab: React.FC<ExamDesignerTabProps> = ({
   }, [drawn]);
   const drawnGrandTotal = Math.round((drawnTotalPoints + attendanceBonusPoints) * 100) / 100;
 
+  const expectedPerQuestionTotal =
+    examStructure === 'hybrid'
+      ? drawn.reduce(
+          (acc, row) => acc + (row.question.kind === 'mcq' ? mcqPoints : descriptivePoints),
+          0,
+        )
+      : drawn.length * perQuestionPoints;
+
   const pointsMismatch =
     drawn.length > 0 &&
     scoringMode !== 'bank' &&
     Math.abs(
       drawnTotalPoints -
-        (scoringMode === 'equal' ? targetQuestionsTotal : drawn.length * perQuestionPoints),
+        (scoringMode === 'equal' ? targetQuestionsTotal : expectedPerQuestionTotal),
     ) > 0.01;
 
   const handleHeaderUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -315,30 +417,97 @@ export const ExamDesignerTab: React.FC<ExamDesignerTabProps> = ({
 
   const handleDrawQuestions = () => {
     setDrawError('');
-    if (matchingPool.length === 0) {
-      setDrawError('با این فیلترها سوالی در مخزن موجود نیست.');
-      return;
-    }
-    if (requestedCount <= 0) {
-      setDrawError('تعداد سوال مورد نظر را وارد کنید (حداقل ۱).');
-      return;
-    }
-    if (requestedCount > matchingPool.length) {
-      setDrawError(
-        `در این فیلتر فقط ${toPersianDigits(matchingPool.length)} سوال موجود است. تعداد سوال را کاهش دهید یا فیلترها را بازتر کنید.`,
+    let picked: DrawnExamQuestion[] = [];
+
+    if (examStructure === 'hybrid') {
+      if (requestedDescCount <= 0 && requestedMcqCount <= 0) {
+        setDrawError('تعداد سوالات تشریحی یا چهارگزینه‌ای را وارد کنید.');
+        return;
+      }
+      if (requestedDescCount > descriptivePool.length) {
+        setDrawError(
+          `در این فیلتر فقط ${toPersianDigits(descriptivePool.length)} سوال تشریحی موجود است.`,
+        );
+        return;
+      }
+      if (requestedMcqCount > mcqPool.length) {
+        setDrawError(
+          `در این فیلتر فقط ${toPersianDigits(mcqPool.length)} سوال چهارگزینه‌ای موجود است.`,
+        );
+        return;
+      }
+      picked = pickHybridExamQuestions(
+        descriptivePool,
+        requestedDescCount,
+        mcqPool,
+        requestedMcqCount,
+        {
+          scoringMode,
+          totalPoints: targetQuestionsTotal,
+          descriptivePoints,
+          mcqPoints,
+        },
       );
-      return;
+    } else {
+      if (matchingPool.length === 0) {
+        setDrawError(
+          examStructure === 'descriptive'
+            ? 'با این فیلترها سوال تشریحی در مخزن موجود نیست.'
+            : 'با این فیلترها سوالی در مخزن موجود نیست.',
+        );
+        return;
+      }
+      if (requestedCount <= 0) {
+        setDrawError('تعداد سوال مورد نظر را وارد کنید (حداقل ۱).');
+        return;
+      }
+      if (requestedCount > matchingPool.length) {
+        setDrawError(
+          `در این فیلتر فقط ${toPersianDigits(matchingPool.length)} سوال موجود است. تعداد سوال را کاهش دهید یا فیلترها را بازتر کنید.`,
+        );
+        return;
+      }
+      picked = pickRandomExamQuestions(matchingPool, requestedCount, {
+        scoringMode,
+        totalPoints: targetQuestionsTotal,
+        perQuestionPoints,
+      });
     }
-    const picked = pickRandomExamQuestions(matchingPool, requestedCount, {
-      scoringMode,
-      totalPoints: targetQuestionsTotal,
-      perQuestionPoints,
-    });
+
     setDrawn(picked);
-    if (!examCourseName.trim() && courseFilter !== 'all' && courseFilter !== 'general') {
-      setExamCourseName(courseNameMap.get(Number(courseFilter)) ?? '');
+
+    if (!examCourseName.trim()) {
+      if (courseFilter !== 'all' && courseFilter !== 'general') {
+        setExamCourseName(courseNameMap.get(Number(courseFilter)) ?? '');
+      } else {
+        const pickedCourseIds = Array.from(
+          new Set(picked.map((r) => r.question.courseId).filter((id): id is number => Boolean(id))),
+        );
+        if (pickedCourseIds.length === 1) {
+          setExamCourseName(courseNameMap.get(pickedCourseIds[0]) ?? '');
+        }
+      }
     }
-    onNotify(`${toPersianDigits(picked.length)} سوال به‌صورت تصادفی طراحی شد.`);
+
+    const distinctDrawnTopics = new Set(
+      picked.map((r) => normalizeTopicKey(r.question.topic)).filter(Boolean),
+    ).size;
+
+    if (examStructure === 'hybrid') {
+      const dCount = picked.filter((r) => r.question.kind === 'descriptive').length;
+      const mCount = picked.filter((r) => r.question.kind === 'mcq').length;
+      onNotify(
+        `برگه ترکیبی (${toPersianDigits(dCount)} تشریحی + ${toPersianDigits(mCount)} چهارگزینه‌ای)${
+          distinctDrawnTopics > 1 ? ` با توزیع متعادل در ${toPersianDigits(distinctDrawnTopics)} مبحث` : ''
+        } طراحی شد.`,
+      );
+    } else {
+      onNotify(
+        distinctDrawnTopics > 1
+          ? `${toPersianDigits(picked.length)} سوال به‌صورت متعادل بین ${toPersianDigits(distinctDrawnTopics)} مبحث طراحی شد.`
+          : `${toPersianDigits(picked.length)} سوال به‌صورت تصادفی طراحی شد.`,
+      );
+    }
   };
 
   const handleRedistributeEqual = () => {
@@ -350,7 +519,24 @@ export const ExamDesignerTab: React.FC<ExamDesignerTabProps> = ({
 
   const handleReplaceRow = (index: number) => {
     const usedIds = new Set(drawn.map((d) => d.question.id));
-    const replacement = pickReplacementQuestion(matchingPool, usedIds);
+    const currentRow = drawn[index];
+    const poolForReplace =
+      examStructure === 'hybrid' && currentRow
+        ? matchingPool.filter((q) => q.kind === currentRow.question.kind)
+        : matchingPool;
+    const remainingTopics = drawn
+      .filter((_, idx) => idx !== index && (examStructure !== 'hybrid' || dMatchesKind(idx, currentRow?.question.kind)))
+      .map((d) => d.question.topic ?? '')
+      .filter(Boolean);
+    function dMatchesKind(idx: number, kind?: QuestionKind) {
+      return !kind || drawn[idx]?.question.kind === kind;
+    }
+    const replacement = pickReplacementQuestion(
+      poolForReplace,
+      usedIds,
+      currentRow?.question.topic,
+      remainingTopics,
+    );
     if (!replacement) {
       onNotify('سوال جایگزین دیگری در مخزن با این فیلترها باقی نمانده است.');
       return;
@@ -664,27 +850,61 @@ export const ExamDesignerTab: React.FC<ExamDesignerTabProps> = ({
               </select>
             </div>
 
-            {/* Kind & Difficulty filters */}
-            <div className="grid grid-cols-2 gap-2">
-              <div className="flex flex-col gap-1">
-                <label className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300">
-                  نوع سوال
-                </label>
-                <select
-                  value={kindFilter}
-                  onChange={(e) => {
-                    setKindFilter(e.target.value as 'all' | QuestionKind);
-                    setDrawError('');
-                  }}
-                  className="h-[40px] px-2.5 rounded-[12px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[12.5px] font-semibold text-[#0F172A] dark:text-slate-100 focus:outline-none focus:border-[var(--hb-primary)]"
-                >
-                  <option value="all">همه انواع</option>
-                  <option value="descriptive">تشریحی</option>
-                  <option value="mcq">چندگزینه‌ای</option>
-                  <option value="short">کوتاه‌پاسخ</option>
-                  <option value="truefalse">صحیح / غلط</option>
-                </select>
+            {/* Exam Structure Mode */}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300">
+                ساختار سوالات امتحان
+              </label>
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-[12px] bg-slate-100 dark:bg-slate-800">
+                {(
+                  [
+                    ['descriptive', 'تشریحی'],
+                    ['hybrid', 'ترکیبی (تشریحی+تستی)'],
+                    ['custom', 'سایر انواع'],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => {
+                      setExamStructure(mode);
+                      setDrawError('');
+                    }}
+                    className={`h-[34px] px-1 rounded-[9px] text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                      examStructure === mode
+                        ? 'bg-white dark:bg-slate-900 text-[var(--hb-primary-text)] shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
+            </div>
+
+            {/* Kind (only in custom mode) & Difficulty filter */}
+            <div className={`grid gap-2 ${examStructure === 'custom' ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              {examStructure === 'custom' && (
+                <div className="flex flex-col gap-1">
+                  <label className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300">
+                    نوع سوال
+                  </label>
+                  <select
+                    value={kindFilter}
+                    onChange={(e) => {
+                      setKindFilter(e.target.value as 'all' | QuestionKind);
+                      setDrawError('');
+                    }}
+                    className="h-[40px] px-2.5 rounded-[12px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[12.5px] font-semibold text-[#0F172A] dark:text-slate-100 focus:outline-none focus:border-[var(--hb-primary)]"
+                  >
+                    <option value="all">همه انواع</option>
+                    <option value="descriptive">تشریحی</option>
+                    <option value="mcq">چندگزینه‌ای</option>
+                    <option value="short">کوتاه‌پاسخ</option>
+                    <option value="truefalse">صحیح / غلط</option>
+                  </select>
+                </div>
+              )}
               <div className="flex flex-col gap-1">
                 <label className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300">
                   سطح سختی
@@ -704,6 +924,63 @@ export const ExamDesignerTab: React.FC<ExamDesignerTabProps> = ({
                 </select>
               </div>
             </div>
+
+            {/* Chapters / Topics balanced filter (only shown when questions have topics) */}
+            {availableTopics.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300">
+                    فصل / مبحث (توزیع متعادل)
+                  </label>
+                  <span className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                    {selectedTopics.length === 0
+                      ? 'توزیع استاندارد بین همه مباحث'
+                      : `${toPersianDigits(selectedTopics.length)} مبحث انتخاب شده`}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedTopics([]);
+                      setDrawError('');
+                    }}
+                    className={`h-[30px] px-2.5 rounded-full border text-[11.5px] font-bold transition cursor-pointer ${
+                      selectedTopics.length === 0
+                        ? 'bg-[var(--hb-primary)] text-white border-[var(--hb-primary)]'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    همه مباحث
+                  </button>
+                  {availableTopics.map((topic) => {
+                    const active = selectedTopics.includes(topic.key);
+                    return (
+                      <button
+                        key={topic.key}
+                        type="button"
+                        onClick={() => {
+                          setSelectedTopics((prev) =>
+                            prev.includes(topic.key)
+                              ? prev.filter((k) => k !== topic.key)
+                              : [...prev, topic.key],
+                          );
+                          setDrawError('');
+                        }}
+                        className={`h-[30px] px-2.5 rounded-full border text-[11.5px] font-bold inline-flex items-center gap-1 tabular-nums transition cursor-pointer ${
+                          active
+                            ? 'bg-[var(--hb-soft)] text-[var(--hb-primary-text)] border-[var(--hb-primary)]'
+                            : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span>{topic.label}</span>
+                        <span className="opacity-70">({toPersianDigits(topic.count)})</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Scoring Mode */}
             <div className="flex flex-col gap-1.5">
@@ -735,60 +1012,154 @@ export const ExamDesignerTab: React.FC<ExamDesignerTabProps> = ({
             </div>
 
             {/* Count & Points inputs */}
-            <div className="grid grid-cols-2 gap-2">
-              <div className="flex flex-col gap-1">
-                <label className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300">
-                  تعداد سوال برگه
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={questionCountText}
-                  onChange={(e) => {
-                    setQuestionCountText(e.target.value);
-                    setDrawError('');
-                  }}
-                  placeholder={`حداکثر ${toPersianDigits(matchingPool.length)}`}
-                  className="h-[42px] px-3 rounded-[12px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] font-bold text-center tabular-nums text-[#0F172A] dark:text-slate-100 focus:outline-none focus:border-[var(--hb-primary)]"
-                />
-              </div>
-
-              {scoringMode === 'equal' ? (
-                <div className="flex flex-col gap-1">
-                  <label className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300">
-                    بارم کل امتحان
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={totalPointsText}
-                    onChange={(e) => setTotalPointsText(e.target.value)}
-                    placeholder="مثلاً ۲۰"
-                    className="h-[42px] px-3 rounded-[12px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] font-bold text-center tabular-nums text-[#0F172A] dark:text-slate-100 focus:outline-none focus:border-[var(--hb-primary)]"
-                  />
-                </div>
-              ) : scoringMode === 'perQuestion' ? (
-                <div className="flex flex-col gap-1">
-                  <label className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300">
-                    نمره هر سوال
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={perQuestionPointsText}
-                    onChange={(e) => setPerQuestionPointsText(e.target.value)}
-                    placeholder="مثلاً ۲"
-                    className="h-[42px] px-3 rounded-[12px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] font-bold text-center tabular-nums text-[#0F172A] dark:text-slate-100 focus:outline-none focus:border-[var(--hb-primary)]"
-                  />
-                </div>
-              ) : (
-                <div className="flex flex-col gap-1 justify-end">
-                  <div className="h-[42px] px-3 rounded-[12px] bg-[var(--hb-soft-4)] border border-[var(--hb-soft-border)] flex items-center justify-center text-[11.5px] font-bold text-[var(--hb-primary-text)] text-center">
-                    بارم ذخیره‌شده هر سوال
+            {examStructure === 'hybrid' ? (
+              <div className="flex flex-col gap-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300 flex items-center justify-between gap-1">
+                      <span>تعداد تشریحی</span>
+                      <span className="text-[10.5px] text-slate-400 tabular-nums">
+                        موجود: {toPersianDigits(descriptivePool.length)}
+                      </span>
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={descriptiveCountText}
+                      onChange={(e) => {
+                        setDescriptiveCountText(e.target.value);
+                        setDrawError('');
+                      }}
+                      placeholder={`حداکثر ${toPersianDigits(descriptivePool.length)}`}
+                      className="h-[42px] px-3 rounded-[12px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] font-bold text-center tabular-nums text-[#0F172A] dark:text-slate-100 focus:outline-none focus:border-[var(--hb-primary)]"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300 flex items-center justify-between gap-1">
+                      <span>تعداد چهارگزینه‌ای</span>
+                      <span className="text-[10.5px] text-slate-400 tabular-nums">
+                        موجود: {toPersianDigits(mcqPool.length)}
+                      </span>
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={mcqCountText}
+                      onChange={(e) => {
+                        setMcqCountText(e.target.value);
+                        setDrawError('');
+                      }}
+                      placeholder={`حداکثر ${toPersianDigits(mcqPool.length)}`}
+                      className="h-[42px] px-3 rounded-[12px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] font-bold text-center tabular-nums text-[#0F172A] dark:text-slate-100 focus:outline-none focus:border-[var(--hb-primary)]"
+                    />
                   </div>
                 </div>
-              )}
-            </div>
+
+                {scoringMode === 'equal' ? (
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300">
+                      بارم کل امتحان
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={totalPointsText}
+                      onChange={(e) => setTotalPointsText(e.target.value)}
+                      placeholder="مثلاً ۲۰"
+                      className="h-[42px] px-3 rounded-[12px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] font-bold text-center tabular-nums text-[#0F172A] dark:text-slate-100 focus:outline-none focus:border-[var(--hb-primary)]"
+                    />
+                  </div>
+                ) : scoringMode === 'perQuestion' ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300">
+                        نمره هر تشریحی
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={descriptivePointsText}
+                        onChange={(e) => setDescriptivePointsText(e.target.value)}
+                        placeholder="مثلاً ۳"
+                        className="h-[42px] px-3 rounded-[12px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] font-bold text-center tabular-nums text-[#0F172A] dark:text-slate-100 focus:outline-none focus:border-[var(--hb-primary)]"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300">
+                        نمره هر چهارگزینه‌ای
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={mcqPointsText}
+                        onChange={(e) => setMcqPointsText(e.target.value)}
+                        placeholder="مثلاً ۱"
+                        className="h-[42px] px-3 rounded-[12px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] font-bold text-center tabular-nums text-[#0F172A] dark:text-slate-100 focus:outline-none focus:border-[var(--hb-primary)]"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="h-[40px] px-3 rounded-[12px] bg-[var(--hb-soft-4)] border border-[var(--hb-soft-border)] flex items-center justify-center text-[11.5px] font-bold text-[var(--hb-primary-text)] text-center">
+                    بارم ذخیره‌شده هر سوال از مخزن استفاده می‌شود
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300">
+                    تعداد سوال برگه
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={questionCountText}
+                    onChange={(e) => {
+                      setQuestionCountText(e.target.value);
+                      setDrawError('');
+                    }}
+                    placeholder={`حداکثر ${toPersianDigits(matchingPool.length)}`}
+                    className="h-[42px] px-3 rounded-[12px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] font-bold text-center tabular-nums text-[#0F172A] dark:text-slate-100 focus:outline-none focus:border-[var(--hb-primary)]"
+                  />
+                </div>
+
+                {scoringMode === 'equal' ? (
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300">
+                      بارم کل امتحان
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={totalPointsText}
+                      onChange={(e) => setTotalPointsText(e.target.value)}
+                      placeholder="مثلاً ۲۰"
+                      className="h-[42px] px-3 rounded-[12px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] font-bold text-center tabular-nums text-[#0F172A] dark:text-slate-100 focus:outline-none focus:border-[var(--hb-primary)]"
+                    />
+                  </div>
+                ) : scoringMode === 'perQuestion' ? (
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300">
+                      نمره هر سوال
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={perQuestionPointsText}
+                      onChange={(e) => setPerQuestionPointsText(e.target.value)}
+                      placeholder="مثلاً ۲"
+                      className="h-[42px] px-3 rounded-[12px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] font-bold text-center tabular-nums text-[#0F172A] dark:text-slate-100 focus:outline-none focus:border-[var(--hb-primary)]"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-1 justify-end">
+                    <div className="h-[42px] px-3 rounded-[12px] bg-[var(--hb-soft-4)] border border-[var(--hb-soft-border)] flex items-center justify-center text-[11.5px] font-bold text-[var(--hb-primary-text)] text-center">
+                      بارم ذخیره‌شده هر سوال
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Attendance & class activity bonus */}
             <div className="flex flex-col gap-1">
@@ -808,16 +1179,19 @@ export const ExamDesignerTab: React.FC<ExamDesignerTabProps> = ({
             {/* Live summary hint */}
             {scoringMode === 'equal' && effectivePreviewCount > 0 && targetQuestionsTotal > 0 && (
               <p className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
-                {toPersianDigits(effectivePreviewCount)} سوال ×{' '}
-                <strong className="text-[var(--hb-primary-text)]">{formatScore(equalPerQuestionHint)}</strong> نمره
+                {examStructure === 'hybrid'
+                  ? `${toPersianDigits(effectiveDescPreview)} تشریحی + ${toPersianDigits(effectiveMcqPreview)} چهارگزینه‌ای (${toPersianDigits(effectivePreviewCount)} سوال)`
+                  : `${toPersianDigits(effectivePreviewCount)} سوال`}{' '}
+                × <strong className="text-[var(--hb-primary-text)]">{formatScore(equalPerQuestionHint)}</strong> نمره
                 {attendanceBonusPoints > 0 ? ` + ${formatScore(attendanceBonusPoints)} نمره حضور و فعالیت` : ''} ={' '}
                 <strong className="text-[var(--hb-primary-text)]">{formatScore(targetTotalPoints)}</strong> نمره
               </p>
             )}
             {scoringMode === 'perQuestion' && effectivePreviewCount > 0 && (
               <p className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
-                جمع بارم امتحان
-                {attendanceBonusPoints > 0 ? ' (با حضور و فعالیت)' : ''}:{' '}
+                {examStructure === 'hybrid'
+                  ? `(${toPersianDigits(effectiveDescPreview)}×${formatScore(descriptivePoints)} + ${toPersianDigits(effectiveMcqPreview)}×${formatScore(mcqPoints)})${attendanceBonusPoints > 0 ? ` + ${formatScore(attendanceBonusPoints)}` : ''} = `
+                  : `جمع بارم امتحان${attendanceBonusPoints > 0 ? ' (با حضور و فعالیت)' : ''}: `}
                 <strong className="text-[var(--hb-primary-text)]">{formatScore(computedTotalFromPerQuestion)}</strong> نمره
               </p>
             )}
@@ -865,16 +1239,23 @@ export const ExamDesignerTab: React.FC<ExamDesignerTabProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <input
                 type="text"
+                list="exam-designer-course-list"
                 value={examCourseName}
                 onChange={(e) => setExamCourseName(e.target.value)}
                 placeholder="نام درس"
                 className="h-[40px] rounded-[11px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-[12.5px] focus:outline-none focus:border-[var(--hb-primary)]"
               />
+              <datalist id="exam-designer-course-list">
+                {courses.map((c) => (
+                  <option key={c.id} value={c.title} />
+                ))}
+                {department?.trim() && <option value={department.trim()} />}
+              </datalist>
               <input
                 type="text"
                 value={examMajor}
                 onChange={(e) => setExamMajor(e.target.value)}
-                placeholder="رشته تحصیلی (مثلاً کارشناسی)"
+                placeholder="رشته تحصیلی (مثلاً عمومی معارف اسلامی)"
                 className="h-[40px] rounded-[11px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-[12.5px] focus:outline-none focus:border-[var(--hb-primary)]"
               />
               <input
@@ -977,8 +1358,13 @@ export const ExamDesignerTab: React.FC<ExamDesignerTabProps> = ({
       {drawn.length > 0 && (
         <section className="rounded-[20px] bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 flex flex-col gap-3 shadow-[0_1px_8px_rgba(15,23,42,0.03)]">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <h3 className="text-[14px] font-extrabold text-[#0F172A] dark:text-slate-100 tabular-nums">
-              سوالات انتخاب‌شده ({toPersianDigits(drawn.length)})
+            <h3 className="text-[14px] font-extrabold text-[#0F172A] dark:text-slate-100 tabular-nums flex items-center gap-1.5 flex-wrap">
+              <span>سوالات انتخاب‌شده ({toPersianDigits(drawn.length)})</span>
+              {drawnKindCounts.desc > 0 && drawnKindCounts.mcq > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-[var(--hb-soft)] text-[var(--hb-primary-text)] text-[11px] font-bold">
+                  {toPersianDigits(drawnKindCounts.desc)} تشریحی + {toPersianDigits(drawnKindCounts.mcq)} چهارگزینه‌ای
+                </span>
+              )}
             </h3>
             <div
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] text-[12px] font-bold tabular-nums ${
@@ -1005,6 +1391,22 @@ export const ExamDesignerTab: React.FC<ExamDesignerTabProps> = ({
             </div>
           </div>
 
+          {drawnTopicSummary.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-[12px] bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 px-2.5 py-2">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 ml-1">
+                توزیع مباحث:
+              </span>
+              {drawnTopicSummary.map((t) => (
+                <span
+                  key={t.label}
+                  className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold text-[#0F172A] dark:text-slate-200 tabular-nums"
+                >
+                  {t.label}: {toPersianDigits(t.count)}
+                </span>
+              ))}
+            </div>
+          )}
+
           {scoringMode === 'equal' && pointsMismatch && (
             <button
               type="button"
@@ -1028,6 +1430,14 @@ export const ExamDesignerTab: React.FC<ExamDesignerTabProps> = ({
                       <span>{QUESTION_KIND_LABEL[row.question.kind]}</span>
                       <span aria-hidden="true">·</span>
                       <span>{DIFFICULTY_LABEL[row.question.difficulty]}</span>
+                      {row.question.topic?.trim() && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="px-1.5 py-0.5 rounded-md bg-[var(--hb-soft)] text-[var(--hb-primary-text)] text-[10.5px] font-bold">
+                            {row.question.topic.trim()}
+                          </span>
+                        </>
+                      )}
                     </div>
                     <p className="text-[13px] font-semibold text-[#0F172A] dark:text-slate-100 leading-relaxed mt-0.5 line-clamp-3">
                       {row.question.prompt}

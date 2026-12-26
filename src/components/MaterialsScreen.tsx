@@ -69,6 +69,7 @@ interface MaterialsScreenProps {
   activeTerm?: string;
   initialCourseId?: number | null;
   professorName?: string;
+  department?: string;
   universityName?: string;
   universityLogoSrc?: string;
   state: MaterialsState;
@@ -126,6 +127,7 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
   activeTerm,
   initialCourseId,
   professorName,
+  department,
   universityName,
   universityLogoSrc,
   state,
@@ -152,7 +154,7 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
     `امتحان پایان ${activeTerm ? activeTerm : 'نیمسال اول سال تحصیلی ۱۴۰۶–۱۴۰۵'}`,
   );
   const [examCourseName, setExamCourseName] = useState('');
-  const [examMajor, setExamMajor] = useState('');
+  const [examMajor, setExamMajor] = useState('عمومی معارف اسلامی');
   const [examProfessor, setExamProfessor] = useState(professorName || '');
   const [examDate, setExamDate] = useState(() => persianDate(Date.now()));
   const [examDuration, setExamDuration] = useState('۹۰ دقیقه');
@@ -380,7 +382,7 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
   const openNewQuestion = () => {
     setEditingQuestion(null);
     setQPrompt('');
-    setQCourseId(courseFilter !== 'all' && courseFilter !== 'general' ? courseFilter : '');
+    setQCourseId('');
     setQKind('descriptive');
     setQDifficulty('medium');
     setQExamTag('final');
@@ -706,6 +708,7 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
           courses={courses}
           activeTerm={activeTerm}
           professorName={professorName}
+          department={department}
           universityName={universityName}
           universityLogoSrc={universityLogoSrc}
           state={state}
@@ -1230,6 +1233,24 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
               {qError}
             </p>
           )}
+          <div className="flex flex-col gap-1">
+            <label className="text-[12px] font-bold text-slate-600">نام درس</label>
+            <select
+              value={qCourseId}
+              onChange={(e) => {
+                setQCourseId(e.target.value);
+                if (qError) setQError('');
+              }}
+              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-[13.5px] focus:outline-none focus:border-[var(--hb-primary)]"
+            >
+              <option value="">انتخاب درس مورد نظر</option>
+              {courses.map((c) => (
+                <option key={c.id} value={String(c.id)}>
+                  {c.title}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="grid grid-cols-2 gap-1.5">
             {(['descriptive', 'mcq', 'short', 'truefalse'] as const).map((k) => (
               <button
@@ -1282,18 +1303,6 @@ export const MaterialsScreen: React.FC<MaterialsScreenProps> = ({
             placeholder="پاسخنامه کلیدی یا راهنمای تصحیح (اختیاری)"
             className="w-full px-3 py-2 rounded-xl border border-slate-300 text-[13px] resize-none focus:outline-none focus:border-[var(--hb-primary)]"
           />
-          <select
-            value={qCourseId}
-            onChange={(e) => setQCourseId(e.target.value)}
-            className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-[13.5px] focus:outline-none focus:border-[var(--hb-primary)]"
-          >
-            <option value="">عمومی / بدون درس مشخص</option>
-            {courses.map((c) => (
-              <option key={c.id} value={String(c.id)}>
-                {c.title}
-              </option>
-            ))}
-          </select>
           <div className="grid grid-cols-3 gap-1.5">
             {(['easy', 'medium', 'hard'] as const).map((d) => (
               <button

@@ -245,7 +245,6 @@ export function App() {
   const sessionCounts = useMemo(() => {
     const map: Record<number, number> = {};
     for (const s of termSessions) {
-      if (s.sessionType === 'CANCELLED') continue;
       map[s.courseId] = (map[s.courseId] ?? 0) + 1;
     }
     return map;
@@ -1426,6 +1425,7 @@ export function App() {
               activeTerm={settings.activeTerm}
               initialCourseId={materialsInitialCourseId}
               professorName={settings.professorName}
+              department={settings.department}
               universityName={settings.universityName}
               universityLogoSrc={settings.universityLogoDataUrl || '/university-logo.png'}
               state={materialsState}
